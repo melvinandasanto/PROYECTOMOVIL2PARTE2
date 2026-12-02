@@ -1,0 +1,440 @@
+MANUAL TECNICO Y DE USO DE SWAGGER - INSAVA API
+Actualizado: 12 de noviembre de 2026
+
+Este manual usa las rutas y validaciones del proyecto INSAVA actual. Los
+valores de los JSON son ejemplos de formato: sustituye nombres, identidades,
+fechas e ID antes de pulsar Execute. No crees registros de ejemplo en la
+base que quieras conservar.
+
+1. INICIAR EL SERVIDOR
+
+1) Inicia el servicio MySQL.
+2) Abre una terminal en la carpeta PROYECTOMOVIL2.
+3) Verifica que .env tenga la conexion MySQL, el correo, PORT y CLAVE_TOKEN.
+   No publiques .env ni copies sus valores a Swagger. CLAVE_TOKEN es el
+   secreto del servidor para firmar JWT; no es un token de usuario.
+4) Si faltan dependencias, ejecuta: npm ci
+5) Ejecuta: npm run dev
+6) Espera "Conexion a MySQL establecida correctamente" y la direccion
+   http://localhost:3000. Abre http://localhost:3000/api-docs/
+7) En Swagger, ejecuta GET / para confirmar que la API responde 200.
+
+Si otro equipo ejecuta la API contra esta misma base MySQL, vera los
+usuarios y roles ya guardados; no debe crear copias. Si el otro equipo
+esta en otra computadora, HOST_DB=localhost apuntaria a su propia
+computadora. Debe configurar HOST_DB con la direccion del servidor MySQL
+y tener acceso autorizado a esa base. No compartas .env por chat.
+
+npm run dev reinicia al guardar cambios de codigo. Si usas npm start,
+debes detener y volver a iniciar el servidor despues de cada cambio.
+Swagger genera su documentacion al arrancar. Tras editar swagger.js,
+recarga la pagina con Ctrl+F5; si una plantilla sigue vieja, pulsa Reset.
+
+Para aplicar cambios nuevos paso a paso:
+1) Si la terminal muestra npm run dev, guarda el archivo .js y espera que
+   nodemon reinicie y vuelva a mostrar la conexion MySQL. Si cambiaste .env
+   o nodemon no reinicio, pulsa Ctrl+C y ejecuta npm run dev otra vez.
+2) Si la terminal muestra npm start, pulsa Ctrl+C en esa misma terminal y
+   vuelve a ejecutar npm start. No abras un segundo servidor en el mismo
+   puerto; si aparece EADDRINUSE, el anterior sigue activo.
+3) Abre http://localhost:3000/api-docs/, pulsa Ctrl+F5 y, si editaste un
+   ejemplo de una ruta, pulsa Reset en esa operacion.
+4) Ejecuta GET / y comprueba 200. Despues revisa la ruta que cambiaste.
+   Editar solo este archivo TXT no exige reiniciar el servidor.
+
+2. COMO USAR LA PAGINA SWAGGER
+
+- Cada bloque muestra metodo y ruta: GET consulta, POST crea, PUT edita y
+  DELETE desactiva o cancela. Abre el bloque y lee Summary y Responses.
+- Pulsa Try it out. Rellena los campos de Parameters; para una ruta con
+  {id}, escribe solo el numero de ID en su casilla. Los filtros como
+  buscar, productoId o incluirInactivos van en sus propias casillas.
+- En Request body, conserva los nombres de los campos del JSON y cambia
+  sus valores. Un texto lleva comillas; numeros y true/false no las llevan.
+  No dejes una coma despues del ultimo campo.
+- Pulsa Execute. "Server response" muestra el codigo y la respuesta
+  reales. "Responses" enumera resultados posibles, no garantiza exito.
+- Copia el ID devuelto por POST para GET, PUT o DELETE. No supongas que
+  el ID siempre es 1.
+- Reset restaura el ejemplo original. Clear aparece despues de Execute y
+  vacia los valores del JSON y la respuesta; conserva los nombres de los
+  campos. Si el JSON se rompio, usa Reset.
+- Activo debe ser true o false, nunca null ni "true" como texto. Al crear,
+  omitir Activo suele dejar el registro activo. DELETE suele ser logico:
+  no borra fisicamente la fila. No desactives datos que quieras conservar.
+
+3. CUENTAS, PRIMER ADMINISTRADOR Y ROLES
+
+En la base actual, Melvin es Administrador y Ana es Empleado. Sus claves
+no aparecen en este manual. Si tienes una base NUEVA sin administrador:
+primero arranca la API para crear tablas y catalogos; luego, en otra
+terminal, ejecuta node src/scripts/crearAdministrador.js y responde sus
+preguntas con tus datos y una clave privada. Ese asistente se detiene si
+ya existe una cuenta Administrador. No lo repitas en la base actual.
+
+Administrador: puede consultar, crear, editar y desactivar registros;
+tambien gestiona usuarios, catalogos y auditoria. Empleado y los roles
+nuevos solo pueden consultar con GET los modulos de negocio. No pueden
+crear con POST, editar con PUT ni desactivar con DELETE: reciben 403.
+Usuarios y auditoria siguen siendo de consulta exclusiva para
+Administrador. El Empleado puede iniciar/cerrar su sesion y recuperar
+o cambiar su propia contrasena mediante las rutas de autenticacion.
+No hay registro publico de usuarios: un Administrador crea las cuentas.
+
+Para crear un usuario NO necesitas crear un rol nuevo. Al iniciar la API,
+se crean los roles Administrador y Empleado si faltan. En la base actual,
+Administrador tiene IDRol 1 y Empleado tiene IDRol 2. Consulta siempre
+GET /api/v1/catalogos/roles y usa el IDRol que muestre TU base. El campo
+IDRol del usuario es una referencia al rol, no el nombre del usuario.
+Un Administrador tambien puede crear un rol nuevo, por ejemplo Basico,
+y asignarlo a un usuario mediante su IDRol. Todos los roles nuevos son
+de solo consulta; el nombre por si solo no concede permisos adicionales.
+En la base actual, Basico se guardo con IDRol 3. Comprueba el ID en
+GET /api/v1/catalogos/roles antes de asignarlo.
+
+4. INICIAR SESION Y AUTORIZAR SWAGGER
+
+A) Abre POST /api/v1/autenticacion/iniciar-sesion, pulsa Try it out y usa:
+   {"usuario":"TU_USUARIO","contrasena":"<TU_CLAVE_PRIVADA>"}
+   En usuario puedes poner NombreUsuario, identidad o correo registrado.
+   Sustituye ambos valores. Si usas PIN temporal en lugar de contrasena,
+   envia usuario y pin; omite contrasena. El PIN se consume al usarlo.
+B) Pulsa Execute. Un 200 devuelve token y datos del usuario, incluido rol.
+   Un 401 significa credenciales incorrectas o cuenta inactiva.
+C) Copia solamente el valor de token. Arriba pulsa Authorize, pega el JWT
+   sin escribir Bearer, confirma y cierra el cuadro. La interfaz intenta
+   validarlo consultando GET /api/v1/autenticacion/perfil.
+D) Ejecuta GET /api/v1/autenticacion/perfil. Un 200 con tu cuenta y rol
+   confirma que el servidor acepto el token. El candado de Swagger solo
+   hace que envie Authorization: Bearer <TOKEN>; la API comprueba el JWT,
+   la sesion registrada en MySQL y el estado de la cuenta en cada peticion.
+
+Un token inventado, vencido o revocado debe producir 401 en /perfil y en
+las rutas protegidas. Si falla, inicia sesion de nuevo y reemplaza el token
+en Authorize. Un nuevo login revoca la sesion anterior. El JWT tiene un
+maximo de diez dias; cerrar sesion o cambiar contrasena tambien lo revoca.
+No compartas ni guardes el token en archivos del proyecto.
+
+5. RECUPERAR O CAMBIAR LA CONTRASENA
+
+Sin JWT: POST /api/v1/autenticacion/enviar-pin:
+   {"usuario":"TU_USUARIO"}
+El usuario debe tener un correo accesible. El PIN llega a ese correo y
+vence a los diez minutos. Despues usa POST /api/v1/autenticacion/recuperar:
+   {"usuario":"TU_USUARIO","pin":"<PIN_DE_6_DIGITOS>",
+    "nuevaContrasena":"<TU_NUEVA_CLAVE_PRIVADA>"}
+Con JWT: POST /api/v1/autenticacion/perfil/enviar-pin, sin cuerpo.
+La API toma el correo de la cuenta autenticada. Las dos rutas de
+solicitud de PIN comparten el limite de solicitudes por IP.
+La nueva clave debe tener al menos ocho caracteres. Un 200 consume el PIN,
+cambia la clave y revoca sesiones anteriores; se intenta enviar un correo
+de confirmacion. Tambien existe PUT /api/v1/autenticacion/contrasena para
+una cuenta ya autorizada: envia solo pin y nuevaContrasena. Al terminar,
+inicia sesion otra vez y actualiza Authorize. Un 400 indica PIN o datos
+invalidos; un 429 indica limite temporal de solicitudes. No repitas PIN
+vencidos ni pegues claves reales en documentos.
+
+6. ORDEN PRACTICO PARA CREAR DATOS
+
+Los pasos de creacion de esta seccion requieren iniciar sesion como
+Administrador. Un Empleado puede hacer las consultas GET, pero recibe
+403 si intenta registrar, editar o desactivar datos.
+
+1) Autoriza Swagger. Consulta GET /api/v1/catalogos/roles y los otros
+   catalogos para anotar los ID existentes. El servidor crea valores
+   basicos como Administrador, Empleado, Contado, Venta de producto,
+   Ingreso, Salida, Stock y Cliente; no los desactives.
+2) Crea proveedor y cliente si los necesitas.
+3) Crea productos y, si corresponde, usuarios.
+4) Para una venta usa cliente + producto con stock. Para una maquila o
+   transaccion general usa los ID de cliente y catalogos correspondientes.
+5) Consulta inventario, detalles y resultados despues de cada operacion
+   que cambia existencias o totales.
+
+En cada POST o PUT, cambia los ID de los ejemplos por los obtenidos en GET.
+Un ID relacionado inexistente puede responder 400 o 404. Si un registro
+tiene operaciones vinculadas, DELETE puede responder 409; no fuerces su
+borrado desde otro modulo.
+
+7. PATRON CRUD Y FILTROS
+
+Para las rutas base de la seccion 8, el patron es:
+   GET    /api/v1/{modulo}       listar
+   POST   /api/v1/{modulo}       crear con Request body
+   GET    /api/v1/{modulo}/{id}  consultar el ID devuelto
+   PUT    /api/v1/{modulo}/{id}  cambiar solo los campos necesarios
+   DELETE /api/v1/{modulo}/{id}  desactivar
+
+En todos los modulos de negocio, solo el Administrador puede ejecutar
+POST, PUT y DELETE. El Empleado puede ejecutar GET de los modulos
+generales, pero GET de usuarios y auditoria tambien exige Administrador.
+Swagger muestra los botones a ambos roles; el servidor aplica los
+permisos y devuelve 403 cuando corresponde.
+
+En PUT, por ejemplo, {"PrimerNombre":"Nuevo nombre"} cambia ese campo;
+no hace falta copiar todo el objeto. En DELETE se rellena {id}, sin JSON.
+Los catalogos, proveedores, clientes, productos, gastos, transacciones y
+maquilas siguen este patron; ventas, detalles, inventario y archivos tienen
+las particularidades indicadas mas adelante.
+
+Los GET de listas muestran los filtros disponibles en Parameters.
+incluirInactivos=true incluye registros desactivados donde la ruta lo
+ofrece. buscar esta disponible en proveedores, productos, algunos
+catalogos y auditoria. No escribas "?buscar=" dentro de la casilla:
+solo escribe el valor. Los filtros transaccionId y productoId se usan
+en detalles de venta y movimientos, respectivamente. Usuarios y archivos
+no muestran el filtro incluirInactivos.
+
+8. CREAR Y ADMINISTRAR CADA RECURSO
+
+CATALOGOS (JWT; POST, PUT y DELETE solo Administrador)
+Primero usa GET para anotar sus ID. Para crear valores propios, usa el POST
+del catalogo correspondiente con SOLO su campo de nombre:
+   /api/v1/catalogos/roles                  {"NombreRol":"Basico"}
+   /api/v1/catalogos/metodos-pago           {"NombreMetodo":"Transferencia"}
+   /api/v1/catalogos/tipos-transaccion      {"NombreTipo":"Otro tipo"}
+   /api/v1/catalogos/tipos-movimiento       {"NombreMovimiento":"Ajuste"}
+   /api/v1/catalogos/tipos-origen-semilla   {"NombreOrigen":"Otro origen"}
+Sustituye esos nombres segun tu operacion. Cada ruta tiene GET base,
+GET /{id}, PUT /{id} y DELETE /{id}. Para renombrar:
+   {"NombreMetodo":"Nuevo nombre"}
+Para usar el rol nuevo, anota el IDRol de la respuesta 201 o buscalo
+en GET /api/v1/catalogos/roles. Despues crea o actualiza un usuario con
+ese IDRol. La cuenta podra consultar como Empleado, sin permiso de
+escritura. No desactives un rol que ya tenga usuarios asignados.
+Para probar un nombre de rol diferente, un Administrador puede hacer
+POST /api/v1/catalogos/roles con {"NombreRol":"NombreNuevo"}.
+Para desactivar un valor propio con PUT: {"Activo":false}. Los valores
+basicos o los que ya usan otros registros estan protegidos y devuelven
+409. El servidor pone Activo=true al crear; no lo incluyas en POST.
+
+PROVEEDORES - /api/v1/proveedores
+POST: {"NombreProveedor":"Nombre del proveedor",
+       "TelefonoProveedor":"99999999"}
+Son obligatorios ambos campos. GET permite buscar. PUT /{id} acepta,
+por ejemplo, {"TelefonoProveedor":"88888888"}. DELETE /{id} desactiva.
+
+CLIENTES - /api/v1/clientes
+POST: {"NumeroIdentidad":"IDENTIDAD_UNICA","PrimerNombre":"Nombre",
+       "PrimerApellido":"Apellido","NumTel":"99999999"}
+Esos cuatro campos son obligatorios. SegundoNombre, SegundoApellido,
+Correo y Activo son opcionales. PUT /{id} puede usar
+{"PrimerNombre":"Nuevo nombre"} o {"Activo":false}. GET base puede
+incluir registros inactivos. Usa un cliente activo para ventas.
+
+GASTOS OPERATIVOS - /api/v1/gastos-operativos
+POST: {"TipoGasto":"Otros","Descripcion":"Descripcion del gasto",
+       "Monto":100.00,"Usuario":"Nombre del responsable"}
+Usa una categoria valida mostrada en el esquema Swagger; "Otros" es
+una opcion. Monto debe ser positivo y tener hasta dos decimales. Fecha
+es opcional. PUT /{id}: {"Monto":120.00}. DELETE desactiva.
+
+PRODUCTOS - /api/v1/productos
+POST: {"Categoria":"Semilla","Nombre":"Nombre del producto",
+       "Cantidad":20,"PrecioUnitario":25.50,"IDProveedor":1}
+Los cuatro primeros campos son obligatorios; IDProveedor es opcional,
+pero si lo envias debe existir. Cantidad y precio no pueden ser
+negativos. Sustituye el 1 por el ID del proveedor obtenido en GET.
+GET permite buscar. PUT /{id}: {"PrecioUnitario":27.00}. Antes de
+vender, consulta el stock y verifica que el producto siga activo.
+
+USUARIOS - /api/v1/usuarios (solo Administrador)
+1) Inicia sesion como Administrador y autoriza Swagger. Consulta
+   GET /api/v1/catalogos/roles y anota el IDRol del rol activo que
+   quieres asignar. Si quieres un rol nuevo, crealo antes con
+   POST /api/v1/catalogos/roles, tambien como Administrador.
+2) POST con tus datos:
+   {"NumeroIdentidad":"IDENTIDAD_UNICA","NombreUsuario":"UsuarioNuevo",
+    "PrimerNombre":"Nombre","PrimerApellido":"Apellido",
+    "contrasena":"<TU_CLAVE_PRIVADA>","IDRol":1,
+    "Correo":"<TU_CORREO_REAL>"}
+   Sustituye el ID por el valor consultado, y cambia identidad, usuario,
+   clave y correo antes de Execute. El 1 es solo un ejemplo de formato.
+   Si no hay correo accesible, omite Correo, pero esa cuenta no podra
+   recibir PIN de recuperacion. NombreUsuario e identidad deben ser unicos.
+3) Un 201 devuelve el ID y rol, sin contrasena ni hash. Si agregaste
+   un Correo valido, el sistema intenta enviar a esa direccion un mensaje con
+   asunto "Cuenta creada en INSAVA" despues de guardar la cuenta.
+   Revisa la bandeja de entrada y correo no deseado. Si el envio SMTP
+   falla, la cuenta sigue creada y el JSON 201 incluye el campo aviso.
+   Si falta Correo, no se envia ese mensaje ni se podra recibir PIN.
+4) GET base lista cuentas activas; GET /{id} consulta una; PUT /{id}
+   cambia campos permitidos, por ejemplo {"PrimerNombre":"Nuevo nombre"}.
+   DELETE /{id} desactiva. No puedes desactivar tu propia cuenta ni
+   dejar el sistema sin su ultimo Administrador activo.
+5) El usuario nuevo inicia sesion con sus credenciales y obtiene su
+   propio JWT. Su rol determina que operaciones puede ejecutar.
+   Para asignar Basico en la base actual, usa "IDRol":3. Verifica en
+   GET /api/v1/catalogos/roles que ese ID siga correspondiendo a Basico.
+
+TRANSACCIONES - /api/v1/transacciones
+POST: {"IDCliente":1,"IDTipoTransaccion":1}
+Ambos ID son obligatorios: obtenlos de GET clientes y GET catalogo de
+tipos de transaccion. IDMetodoPago es opcional. El servidor toma
+IDUsuario del JWT. GET base lista, GET /{id} consulta, PUT /{id}
+edita datos permitidos, por ejemplo {"Estado":"Confirmada"}, y
+DELETE /{id} desactiva una transaccion independiente. Si tiene
+venta, maquila u operaciones vinculadas, PUT o DELETE puede dar 409;
+modifica o cancela desde el modulo especifico.
+
+MAQUILAS - /api/v1/maquilas
+POST: {"IDTransaccion":1,"IDTipoOrigen":1,"CantidadMaquilada":5,
+       "PrecioPorUnidad":10.50,"FechaInicio":"2026-11-11",
+       "FechaEntrega":"2026-11-12"}
+Sustituye los ID por una transaccion y un origen existentes. Las fechas
+usan AAAA-MM-DD; cantidad positiva y precio no negativo. IDProducto
+es opcional. GET lista o consulta /{id}; PUT /{id} cambia, por
+ejemplo, {"CantidadMaquilada":6}; DELETE /{id} desactiva.
+
+9. VENTAS Y DETALLES
+
+VENTAS - /api/v1/ventas (JWT)
+Antes: crea/consulta un cliente activo y productos activos con stock.
+POST:
+   {"IDCliente":1,"detalles":[{"IDProducto":1,"CantidadVendida":2}]}
+Reemplaza ambos ID. detalles debe ser un arreglo con al menos un
+producto; CantidadVendida debe ser positiva y no superar el stock.
+IDMetodoPago es opcional. Un 201 devuelve IDTransaccion, total y
+detalles. La API registra la venta y descuenta inventario.
+GET base lista; GET /{id} consulta. PUT /{id}, solo Administrador,
+acepta IDCliente y/o IDMetodoPago, por ejemplo {"IDMetodoPago":1};
+no sirve para cambiar cantidades. DELETE /{id}, solo Administrador,
+cancela la venta y restaura existencias. Consulta el producto antes
+y despues para comprobar la cantidad. Una venta cancelada aparece
+con incluirInactivos=true en GET si el filtro esta disponible.
+
+DETALLES DE VENTA - /api/v1/detalles-venta (JWT)
+GET base lista; transaccionId filtra una venta. GET /{id} consulta
+un detalle. POST, solo Administrador, agrega otro producto a una
+venta existente:
+   {"IDTransaccion":1,"IDProducto":2,"CantidadVendida":1}
+No repitas un producto que ya esta en esa venta. PUT /{id}, solo
+Administrador, cambia unicamente {"CantidadVendida":3} y recalcula
+stock y total. DELETE /{id}, solo Administrador, desactiva el detalle
+y restaura stock; si era el ultimo, tambien cancela la venta.
+
+10. INVENTARIO
+
+Ruta base: /api/v1/inventario/movimientos (JWT).
+GET base lista; productoId filtra por producto. GET /{id} consulta.
+POST registra un movimiento manual:
+   {"IDProducto":1,"IDTipoMovimiento":1,"CantidadMovida":5,
+    "Descripcion":"Ingreso de existencias"}
+Obten el tipo en GET /api/v1/catalogos/tipos-movimiento: usa el ID
+de Ingreso para sumar o el de Salida para restar. La cantidad debe
+ser positiva, con hasta dos decimales; una salida no puede dejar
+stock negativo. El POST devuelve IDMovimiento. PUT /{id} y DELETE
+/{id} son solo para Administrador y movimientos manuales. PUT puede
+usar {"CantidadMovida":6} o {"Descripcion":"Correccion"} y ajusta
+el stock. DELETE revierte el movimiento. Los movimientos asociados
+a ventas/transacciones se administran desde su modulo, no aqui.
+
+11. IMAGENES Y DOCUMENTOS PDF
+
+Ruta base: /api/v1/archivos (JWT).
+GET lista archivos activos. POST: pulsa Try it out, Choose File en
+archivo, elige un JPG, PNG o PDF real de maximo 5 MB y pulsa Execute.
+Esta operacion usa multipart/form-data, no JSON. Un 201 devuelve
+archivo.IDArchivo. El servidor comprueba tipo y contenido; un archivo
+incorrecto o demasiado grande responde 400.
+GET /{id} muestra metadatos; GET /{id}/descargar descarga el contenido.
+PUT /{id}, solo Administrador, cambia el nombre de descarga:
+   {"NombreOriginal":"nombre-nuevo.pdf"}
+No reemplaza el archivo. DELETE /{id}, solo Administrador, desactiva
+el registro; el contenido fisico no se borra con esa operacion.
+No subas datos privados solo para practicar.
+
+12. AUDITORIA, CIERRE DE SESION Y RESPUESTAS
+
+GET /api/v1/auditoria y GET /api/v1/auditoria/{id}: solo Administrador.
+Una lista vacia no es un error. Auditoria no tiene POST, PUT ni DELETE
+publicos. La bitacora y las sesiones son registros internos.
+
+POST /api/v1/autenticacion/cerrar-sesion (JWT): pulsa Execute sin
+Request body. Para cerrar todas las sesiones activas de tu cuenta,
+pon true en el campo de consulta todas. Tras cerrar, /perfil debe
+responder 401 con el token anterior. Inicia sesion para obtener otro.
+
+Codigos frecuentes:
+200 consulta o edicion correcta; 201 creacion correcta;
+400 JSON, ID, filtro, PIN, archivo o cantidad invalidos;
+401 falta JWT, token invalido o sesion revocada;
+403 rol sin permiso; 404 registro no encontrado;
+409 duplicado o registro protegido por dependencias;
+429 demasiadas peticiones de autenticacion;
+500 error interno o fallo de un servicio dependiente.
+Lee el mensaje real en Server response; no todos los codigos
+aplican a todas las rutas.
+Si POST /usuarios responde 400 con "El cuerpo no es JSON valido",
+revisa la coma entre campos, las comillas y las llaves. Si responde
+"Los datos no cumplen las validaciones del modelo", mira campos en
+la respuesta. Usa Reset para recuperar una plantilla valida antes de
+volver a introducir los datos. Un 401 indica que debes iniciar sesion
+como Administrador y actualizar Authorize.
+
+13. COMPROBACION Y LIMITES DE ESTA GUIA
+
+La API actual documenta 16 recursos con cinco operaciones CRUD cada
+uno, mas autenticacion, auditoria, descarga y GET /. Swagger registra
+90 operaciones en 42 rutas. Ventas es un recurso compuesto; sesiones,
+bitacora y auditoria no son CRUD libres.
+
+En la revision anterior, el servidor conecto con MySQL; los 18 modelos
+coincidieron con las columnas presentes. Las 86 operaciones protegidas
+rechazaron solicitudes sin JWT. Se recorrieron los 16 CRUD en bases
+aisladas, incluida la recuperacion por PIN con correos interceptados
+localmente. Los archivos invalidos probados devolvieron 400.
+
+El 12 de noviembre se consultaron los roles y usuarios de la base actual
+sin modificarlos: Administrador y Empleado estan activos. En una base
+temporal, se probaron las 90 operaciones de Swagger: 89 solicitudes de
+consulta o validacion (19 respuestas 200, 36 respuestas 400 y 34
+respuestas 404), y cierre de sesion 200 por separado. Ninguna de esas
+89 produjo un 500 inesperado. Se verificaron login 200, perfil 200,
+token falso 401, usuario Empleado creado 201, consulta de ese usuario
+200, rol nuevo rechazado al asignarlo 400 (antes de este cambio) y
+token revocado 401. La base temporal se elimino. Esta comprobacion
+no equivale a ejecutar los 90
+flujos de exito con datos reales.
+
+En otra base temporal se comprobo que Empleado inicia sesion (200),
+consulta roles y productos (200), no crea roles ni lista usuarios (403),
+recibe 400 ante un ID invalido y su token deja de funcionar tras cerrar
+sesion (401). Los hashes de esas cuentas temporales fueron Argon2id.
+
+Despues de aplicar el permiso de solo lectura, se repitio la prueba en
+una base temporal: los 48 POST, PUT y DELETE de negocio devolvieron 403
+con token de Empleado. Se comprobaron 35 rutas GET: los modulos generales
+permitieron consultar y usuarios/auditoria respondieron 403. Las 86 rutas
+protegidas rechazaron solicitudes sin JWT con 401. Como Administrador,
+crear, consultar, editar y desactivar un cliente devolvio 201/200/200/200.
+El Empleado no pudo crear otro cliente. La base temporal se elimino.
+
+En esta revision se elimino la restriccion que impedia asignar roles
+personalizados a usuarios. Se creo y consulto en la base actual el rol
+activo Basico (IDRol 3); queda guardado para asignarlo desde Swagger.
+No se creo un usuario con ese rol porque el estudiante indico que lo
+creara personalmente. Por ello, la asignacion y el inicio de sesion de
+un usuario Basico quedan pendientes de comprobar con esa cuenta.
+Los usuarios existentes no se duplican al iniciar otro servidor que
+apunte a la misma base MySQL.
+
+Yo confirme antes que Authorize y Clear funcionan en mi navegador y que
+recibi ambos correos. En esta revision, el automatizador no pudo
+conectarse al navegador; no se repitio una prueba visual ni un
+envio SMTP real. Los recursos de Swagger y sus scripts respondieron 200.
+
+En esta revision se comprobo que la configuracion SMTP conecta y se
+autentica correctamente, sin enviar un correo. El controlador de usuarios
+envia el aviso despues de guardar una cuenta cuando Correo esta presente.
+La entrega de un aviso a un usuario nuevo quedara comprobada cuando se
+cree esa cuenta desde Swagger y se confirme su recepcion en el buzon.
+
+npm audit --omit=dev informa dos alertas moderadas en la misma cadena:
+Sequelize depende de uuid 8.3.2. La alerta concreta afecta llamadas
+uuid v3/v5/v6 con bufer de salida; los usos encontrados en el Sequelize
+instalado son v1/v4 sin ese bufer. Esto reduce la posibilidad de que
+esta API use la ruta vulnerable, pero no prueba riesgo cero. No se aplico
+la correccion automatica: npm propone sustituir Sequelize 6 por la
+version 3, un cambio incompatible. Antes de usar el sistema con clientes
+reales, revisa una actualizacion compatible y vuelve a ejecutar npm audit.

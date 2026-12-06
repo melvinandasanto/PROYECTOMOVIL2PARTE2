@@ -1,6 +1,6 @@
 import { create } from 'axios';
 
-const BASE_URL = 'http://192.168.0.111:3000';
+const BASE_URL = 'http://192.168.1.26:3000';
 
 export function urlApi() {
   const direccion = BASE_URL.trim().replace(/\/+$/, '');

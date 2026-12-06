@@ -29,6 +29,10 @@ exports.crear = async (req, res, next) => {
         }
         const cliente = await Cliente.findOne({ where: { IDCliente, Activo: true }, transaction: t });
         if (!cliente) { await t.rollback(); return res.status(404).json({ mensaje: 'Cliente no encontrado' }); }
+        if (IDMetodoPago != null) {
+            const metodo = await MetodoPago.findOne({ where: { IDMetodoPago, Activo: true }, transaction: t });
+            if (!metodo) { await t.rollback(); return res.status(404).json({ mensaje: 'Método de pago activo no encontrado' }); }
+        }
         const tipo = await obtenerTipoVenta(t);
         if (!tipo || !tipo.Activo) { await t.rollback(); return res.status(400).json({ mensaje: 'No existe el tipo de transacción Venta de producto' }); }
         if (new Set(detalles.map(detalle => String(detalle.IDProducto))).size !== detalles.length) {
@@ -43,8 +47,8 @@ exports.crear = async (req, res, next) => {
             if (!producto || !Number.isFinite(cantidad) || cantidad <= 0) throw new Error('Producto o cantidad inválida');
             if (Number(producto.Cantidad) < cantidad) throw new Error(`Stock insuficiente para ${producto.Nombre}`);
             const precio = Number(producto.PrecioUnitario);
-            const subtotal = precio * cantidad;
-            total += subtotal;
+            const subtotal = Number((precio * cantidad).toFixed(2));
+            total = Number((total + subtotal).toFixed(2));
             await VentaProducto.create({ IDTransaccion: transaccion.IDTransaccion, IDProducto: producto.IDProducto, CantidadVendida: cantidad, PrecioUnitarioAplicado: precio, Subtotal: subtotal, TotalVenta: subtotal }, { transaction: t });
             await MovimientoProducto.create({ IDProducto: producto.IDProducto, IDTipoMovimiento: await obtenerTipoSalida(t), CantidadMovida: cantidad, Descripcion: 'Venta de producto', IDTransaccion: transaccion.IDTransaccion }, { transaction: t });
             await producto.update({ Cantidad: Number(producto.Cantidad) - cantidad }, { transaction: t });
@@ -85,35 +89,6 @@ exports.obtener = async (req, res, next) => {
         if (!venta) return res.status(404).json({ mensaje: 'Venta no encontrada' });
         res.json(venta);
     } catch (error) { next(error); }
-};
-
-exports.actualizar = async (req, res, next) => {
-    const transaction = await db.transaction();
-    try {
-        const tipo = await obtenerTipoVenta(transaction);
-        const venta = tipo && await Transaccion.findOne({
-            where: { IDTransaccion: req.params.id, IDTipoTransaccion: tipo.IDTipoTransaccion, Activo: true },
-            transaction, lock: transaction.LOCK.UPDATE
-        });
-        if (!venta) { await transaction.rollback(); return res.status(404).json({ mensaje: 'Venta no encontrada' }); }
-        if (req.body.IDCliente !== undefined) {
-            const cliente = await Cliente.findOne({ where: { IDCliente: req.body.IDCliente, Activo: true }, transaction });
-            if (!cliente) { await transaction.rollback(); return res.status(404).json({ mensaje: 'Cliente activo no encontrado' }); }
-        }
-        if (req.body.IDMetodoPago != null) {
-            const metodo = await MetodoPago.findOne({ where: { IDMetodoPago: req.body.IDMetodoPago, Activo: true }, transaction });
-            if (!metodo) { await transaction.rollback(); return res.status(404).json({ mensaje: 'Método de pago activo no encontrado' }); }
-        }
-        const cambios = {};
-        if (req.body.IDCliente !== undefined) cambios.IDCliente = req.body.IDCliente;
-        if (req.body.IDMetodoPago !== undefined) cambios.IDMetodoPago = req.body.IDMetodoPago;
-        await venta.update(cambios, { transaction });
-        await transaction.commit();
-        return res.json(await Transaccion.findByPk(venta.IDTransaccion, { include: incluirVenta }));
-    } catch (error) {
-        if (!transaction.finished) await transaction.rollback();
-        return next(error);
-    }
 };
 
 exports.eliminar = async (req, res, next) => {

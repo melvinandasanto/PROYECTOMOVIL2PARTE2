@@ -6,7 +6,7 @@ const controladorVentas = require('../controladores/controladorVentas');
 const Cliente = require('../modelos/cliente');
 const MetodoPago = require('../modelos/metodoPago');
 const Producto = require('../modelos/producto');
-const { idPositivo, cuerpoNoVacio, validarSolicitud, referenciaExistente, decimalDosLugares } = require('../configuraciones/validarSolicitud');
+const { idPositivo, validarSolicitud, referenciaExistente, decimalDosLugares } = require('../configuraciones/validarSolicitud');
 const { permitirRoles } = require('../configuraciones/passport');
 
 const router = express.Router();
@@ -125,38 +125,24 @@ router.get('/:id', idPositivo, validarSolicitud, controladorVentas.obtener);
  * /api/v1/ventas/{id}:
  *   put:
  *     tags: [Ventas]
- *     summary: Actualizar cliente o método de pago de una venta
+ *     summary: Modificación no permitida para ventas registradas
+ *     description: La factura es un registro histórico. Para corregir una venta, debe cancelarse con trazabilidad y registrarse nuevamente.
  *     security:
  *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               IDCliente:
- *                 type: integer
- *               IDMetodoPago:
- *                 type: integer
- *                 nullable: true
  *     responses:
- *       '200':
- *         description: Venta actualizada
- *       '400':
- *         description: Datos inválidos
+*       '409':
+*         description: Una venta registrada es inmutable
  *       '401':
  *         description: Token ausente o inválido
  *       '403':
  *         description: Se requiere el rol Administrador
- *       '404':
- *         description: Venta o referencia activa no encontrada
  */
-router.put('/:id', permitirRoles('Administrador'), idPositivo, cuerpoNoVacio,
-    body('IDCliente').optional().isInt({ min: 1, max: Number.MAX_SAFE_INTEGER }),
-    body('IDMetodoPago').optional({ values: 'null' }).isInt({ min: 1, max: Number.MAX_SAFE_INTEGER }),
-    body().custom(valor => Object.keys(valor).every(clave => ['IDCliente', 'IDMetodoPago'].includes(clave))),
-    validarSolicitud, controladorVentas.actualizar);
+router.put('/:id', permitirRoles('Administrador'), idPositivo, validarSolicitud, (req, res) => (
+    res.status(409).json({
+        mensaje: 'Una venta registrada no se modifica. Cancélala y registra una nueva para conservar el historial.',
+        codigo: 'VENTA_INMUTABLE'
+    })
+));
 /**
  * @swagger
  * /api/v1/ventas/{id}:

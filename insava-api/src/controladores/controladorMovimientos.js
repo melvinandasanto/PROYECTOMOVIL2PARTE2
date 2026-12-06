@@ -23,7 +23,7 @@ exports.obtener = async (req, res, next) => {
 exports.crear = async (req, res, next) => {
     const transaction = await db.transaction();
     try {
-        const { IDProducto, IDTipoMovimiento, CantidadMovida, Descripcion, IDTransaccion } = req.body;
+        const { IDProducto, IDTipoMovimiento, CantidadMovida, Descripcion } = req.body;
         if (!IDProducto || !IDTipoMovimiento || !CantidadMovida || Number(CantidadMovida) <= 0) {
             await transaction.rollback();
             return res.status(400).json({ mensaje: 'Producto, tipo y cantidad positiva son obligatorios' });
@@ -39,7 +39,7 @@ exports.crear = async (req, res, next) => {
         const esIngreso = tipo.NombreMovimiento === 'Ingreso';
         const nuevaCantidad = Number(producto.Cantidad) + (esIngreso ? Number(CantidadMovida) : -Number(CantidadMovida));
         if (nuevaCantidad < 0) { await transaction.rollback(); return res.status(400).json({ mensaje: 'El inventario no puede quedar negativo' }); }
-        const movimiento = await MovimientoProducto.create({ IDProducto, IDTipoMovimiento, CantidadMovida, Descripcion, IDTransaccion }, { transaction });
+        const movimiento = await MovimientoProducto.create({ IDProducto, IDTipoMovimiento, CantidadMovida, Descripcion }, { transaction });
         await producto.update({ Cantidad: nuevaCantidad }, { transaction });
         await transaction.commit();
         res.status(201).json(movimiento);

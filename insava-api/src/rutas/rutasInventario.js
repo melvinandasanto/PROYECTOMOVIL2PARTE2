@@ -5,7 +5,6 @@ const { body, query } = require('express-validator');
 const controladorMovimientos = require('../controladores/controladorMovimientos');
 const Producto = require('../modelos/producto');
 const TipoMovimiento = require('../modelos/tipoMovimiento');
-const Transaccion = require('../modelos/transaccion');
 const { permitirRoles } = require('../configuraciones/passport');
 const { idPositivo, cuerpoNoVacio, validarSolicitud, referenciaExistente, decimalDosLugares } = require('../configuraciones/validarSolicitud');
 
@@ -130,8 +129,9 @@ router.post('/movimientos',
         .bail().custom(referenciaExistente(TipoMovimiento)).withMessage('El tipo de movimiento indicado no existe'),
     body('CantidadMovida').isFloat({ gt: 0 }).bail().custom(decimalDosLugares()),
     body('Descripcion').optional({ values: 'null' }).isString(),
-    body('IDTransaccion').optional({ values: 'null' }).isInt({ min: 1, max: Number.MAX_SAFE_INTEGER })
-        .bail().custom(referenciaExistente(Transaccion)).withMessage('La transacción indicada no existe'),
+    body().custom(valor => Object.keys(valor).every(clave =>
+        ['IDProducto', 'IDTipoMovimiento', 'CantidadMovida', 'Descripcion'].includes(clave)))
+        .withMessage('Los movimientos manuales no pueden indicar una transacción; los genera la operación correspondiente'),
     validarSolicitud, controladorMovimientos.crear);
 /**
  * @swagger
@@ -226,6 +226,7 @@ router.delete('/movimientos/:id', permitirRoles('Administrador'), idPositivo, va
  *         IDTransaccion:
  *           type: integer
  *           nullable: true
+ *           readOnly: true
  *         Activo:
  *           type: boolean
  *           default: true

@@ -4,7 +4,6 @@ const cliente = campo('IDCliente', 'Cliente', 'referencia', { origen: 'clientes'
 const producto = campo('IDProducto', 'Producto', 'referencia', { origen: 'productos' });
 const metodo = campo('IDMetodoPago', 'Método de pago', 'referencia', { origen: 'pagos', opcional: true });
 const cantidadVenta = campo('CantidadVendida', 'Cantidad vendida', 'positivo');
-const estadosTransaccion = ['Pendiente', 'Confirmada', 'Completada', 'Cancelada'];
 const estadosMaquila = ['Programada', 'EnProceso', 'Lista', 'Entregada', 'Cancelada'];
 
 function catalogo(titulo, ruta, id, nombre) {
@@ -46,16 +45,12 @@ export const modulos = {
     titulo: 'Ventas', ruta: '/ventas', id: 'IDTransaccion', singular: 'Venta',
     resumen: [['Cliente.PrimerNombre', 'Cliente'], ['Total', 'Total'], ['Estado', 'Estado']],
     detalle: [['Cliente', 'Cliente'], ['FechaCreacion', 'Fecha'], ['MetodoPago.NombreMetodo', 'Método de pago']],
-    campos: [cliente, metodo], venta: true,
+    campos: [cliente, metodo], camposEdicion: [], venta: true,
   },
   detalles: {
     titulo: 'Detalles de venta', ruta: '/detalles-venta', id: 'IDVentaProducto', singular: 'Detalle',
     resumen: [['Producto.Nombre', 'Producto'], ['CantidadVendida', 'Cantidad'], ['Subtotal', 'Subtotal']],
     detalle: [['IDTransaccion', 'Venta #'], ['IDProducto', 'Producto #'], ['PrecioUnitarioAplicado', 'Precio unitario']],
-    campos: [
-      campo('IDTransaccion', 'Venta', 'referencia', { origen: 'ventas', soloCrear: true }),
-      { ...producto, soloCrear: true }, cantidadVenta,
-    ],
   },
   movimientos: {
     titulo: 'Inventario', ruta: '/inventario/movimientos', id: 'IDMovimiento', singular: 'Movimiento',
@@ -78,28 +73,20 @@ export const modulos = {
       campo('Estado', 'Estado', 'opciones', { opciones: ['Registrado', 'Anulado'], opcional: true }),
     ],
   },
-  transacciones: {
-    titulo: 'Transacciones', ruta: '/transacciones', id: 'IDTransaccion', singular: 'Transacción',
-    resumen: [['IDCliente', 'Cliente #'], ['Estado', 'Estado'], ['Total', 'Total']],
-    detalle: [['IDTipoTransaccion', 'Tipo #'], ['IDMetodoPago', 'Método de pago #'], ['FechaCreacion', 'Fecha']],
-    campos: [
-      cliente, campo('IDTipoTransaccion', 'Tipo de transacción', 'referencia', { origen: 'tiposTransaccion' }),
-      metodo, campo('Estado', 'Estado', 'opciones', { opciones: estadosTransaccion, opcional: true }),
-      campo('Total', 'Total', 'decimal', { opcional: true, enteros: 10 }),
-    ],
-  },
   maquilas: {
     titulo: 'Maquilas', ruta: '/maquilas', id: 'IDMaquila', singular: 'Maquila',
-    resumen: [['EstadoMaquila', 'Estado'], ['CantidadMaquilada', 'Cantidad'], ['FechaEntrega', 'Entrega']],
-    detalle: [['FechaInicio', 'Inicio'], ['PrecioPorUnidad', 'Precio por unidad'], ['IDTransaccion', 'Transacción #'], ['IDTipoOrigen', 'Origen #'], ['IDProducto', 'Producto #']],
+    resumen: [['Transaccion.Cliente', 'Cliente'], ['EstadoMaquila', 'Estado'], ['CantidadMaquilada', 'Cantidad'], ['FechaEntrega', 'Entrega']],
+    detalle: [['Transaccion.IDCliente', 'Cliente #'], ['FechaInicio', 'Inicio'], ['PrecioPorUnidad', 'Precio por unidad'], ['IDTransaccion', 'Transacción #']],
     campos: [
-      campo('IDTransaccion', 'Transacción', 'referencia', { origen: 'transacciones' }),
+      cliente,
       campo('IDTipoOrigen', 'Origen de semilla', 'referencia', { origen: 'origenes' }),
       { ...producto, opcional: true }, campo('CantidadMaquilada', 'Cantidad', 'positivo'),
       campo('PrecioPorUnidad', 'Precio por unidad', 'decimal'), campo('FechaInicio', 'Fecha de inicio', 'fecha'),
       campo('FechaEntrega', 'Fecha de entrega', 'fecha'),
-      campo('EstadoMaquila', 'Estado', 'opciones', { opciones: estadosMaquila, opcional: true }),
     ],
+    camposEdicion: [campo('EstadoMaquila', 'Cambiar estado', 'opciones', { opciones: estadosMaquila })],
+    rutaEdicion: 'estado',
+    metodoEdicion: 'PATCH',
   },
   roles: catalogo('Roles', 'roles', 'IDRol', 'NombreRol'),
   pagos: catalogo('Métodos de pago', 'metodos-pago', 'IDMetodoPago', 'NombreMetodo'),
@@ -130,9 +117,9 @@ export const modulos = {
 };
 
 export const grupos = [
-  { titulo: 'Operaciones', claves: ['ventas', 'detalles', 'movimientos', 'maquilas', 'transacciones', 'gastos'] },
+  { titulo: 'Operaciones', claves: ['ventas', 'movimientos', 'maquilas', 'gastos'] },
   { titulo: 'Registros', claves: ['productos', 'clientes', 'proveedores', 'archivos'] },
-  { titulo: 'Catálogos', claves: ['roles', 'pagos', 'tiposTransaccion', 'tiposMovimiento', 'origenes'] },
+  { titulo: 'Catálogos', claves: ['roles', 'pagos', 'tiposMovimiento', 'origenes'] },
   { titulo: 'Administración', claves: ['usuarios', 'auditoria'] },
 ];
 
@@ -150,7 +137,7 @@ export function valorRegistro(registro, clave) {
   const valor = clave.split('.').reduce((objeto, parte) => objeto?.[parte], registro);
   if (valor === null || valor === undefined || valor === '') return null;
   if (typeof valor === 'boolean') return valor ? 'Activo' : 'Inactivo';
-  if (clave === 'Cliente') return nombrePersona(valor);
+  if (clave === 'Cliente' || clave === 'Transaccion.Cliente') return nombrePersona(valor);
   if (clave.startsWith('Fecha') && typeof valor === 'string' && valor.includes('T')) {
     const fecha = new Date(valor);
     if (!Number.isNaN(fecha.getTime())) return fecha.toLocaleString('es-HN');

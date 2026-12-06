@@ -9,7 +9,7 @@ import Registros from '../pantallas/Registros';
 import Detalle from '../pantallas/Detalle';
 import Formulario from '../pantallas/Formulario';
 import { Sesion } from '../componentes/Sesion';
-import { ErrorApi, solicitar } from '../componentes/api';
+import { ErrorApi, solicitar, solicitarBinario } from '../componentes/api';
 
 const Stack = createNativeStackNavigator();
 
@@ -37,10 +37,22 @@ export default function Navegacion() {
     }
   }, [sesion, salir]);
 
+  const descargarPrivado = useCallback(async (ruta) => {
+    if (!sesion) throw new ErrorApi('Inicia sesión para continuar.', 401);
+    try {
+      return await solicitarBinario(ruta, { accessToken: sesion.accessToken });
+    } catch (error) {
+      if (error.estado === 401) {
+        salir('La sesión ya no está activa. Vuelve a ingresar.', sesion.accessToken);
+      }
+      throw error;
+    }
+  }, [sesion, salir]);
+
   const valor = useMemo(() => ({
-    aviso, iniciar, salir, solicitarPrivado, usuario: sesion?.usuario,
+    aviso, iniciar, salir, solicitarPrivado, descargarPrivado, usuario: sesion?.usuario,
     administrador: sesion?.usuario.rol === 'Administrador',
-  }), [aviso, iniciar, salir, solicitarPrivado, sesion]);
+  }), [aviso, iniciar, salir, solicitarPrivado, descargarPrivado, sesion]);
 
   return (
     <Sesion.Provider value={valor}>

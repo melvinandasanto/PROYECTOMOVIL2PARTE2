@@ -15,6 +15,8 @@ export default function Detalle({ navigation, route }) {
   const [errorOperacion, cambiarErrorOperacion] = useState('');
   const [cancelando, cambiarCancelando] = useState(false);
   const cancelacionEnCurso = useRef(false);
+  const [eliminandoArchivo, cambiarEliminandoArchivo] = useState(false);
+  const eliminacionArchivoEnCurso = useRef(false);
   const registro = datos && !Array.isArray(datos) && String(datos[modulo.id]) === String(id) ? datos : null;
   const problema = error || (datos && !registro ? 'La API devolvió un registro inesperado.' : '');
   const camposEdicion = modulo.camposEdicion ?? modulo.campos;
@@ -50,6 +52,34 @@ export default function Detalle({ navigation, route }) {
     );
   }
 
+  async function eliminarArchivo() {
+    if (eliminacionArchivoEnCurso.current) return;
+    eliminacionArchivoEnCurso.current = true;
+    cambiarEliminandoArchivo(true);
+    cambiarErrorOperacion('');
+    try {
+      const respuesta = await solicitarPrivado(modulo.ruta + '/' + encodeURIComponent(id), { metodo: 'DELETE' });
+      Alert.alert('Archivo eliminado', respuesta.mensaje || 'El archivo se eliminó correctamente.');
+      navigation.goBack();
+    } catch (problemaOperacion) {
+      cambiarErrorOperacion(problemaOperacion.message);
+    } finally {
+      eliminacionArchivoEnCurso.current = false;
+      cambiarEliminandoArchivo(false);
+    }
+  }
+
+  function confirmarEliminacionArchivo() {
+    Alert.alert(
+      'Eliminar archivo',
+      'El archivo dejará de aparecer en el listado. Esta acción no se puede deshacer.',
+      [
+        { text: 'Volver', style: 'cancel' },
+        { text: 'Eliminar', style: 'destructive', onPress: eliminarArchivo },
+      ]
+    );
+  }
+
   return (
     <Pagina>
       {cargando && <ActivityIndicator accessibilityLabel="Cargando registro" color="#1C583E" />}
@@ -69,6 +99,9 @@ export default function Detalle({ navigation, route }) {
           )}
           {clave === 'ventas' && administrador && registro.Activo !== false && registro.Estado !== 'Cancelada' && (
             <Boton secundario texto="Cancelar venta" ocupado={cancelando} onPress={confirmarCancelacion} />
+          )}
+          {clave === 'archivos' && administrador && registro.Activo !== false && (
+            <Boton secundario texto="Eliminar archivo" ocupado={eliminandoArchivo} onPress={confirmarEliminacionArchivo} />
           )}
           {editable && <Boton texto="Editar registro" onPress={() => navigation.push('Formulario', { clave, id })} />}
         </>

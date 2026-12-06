@@ -75,3 +75,32 @@ export async function solicitar(ruta, { metodo = 'GET', datos = undefined, acces
   }
   return contenido;
 }
+
+export async function solicitarBinario(ruta, { accessToken = undefined, signal = undefined } = {}) {
+  if (!apiCliente.defaults.baseURL) throw new ErrorApi('Configura una dirección de la API de INSAVA válida.');
+  if (!/^\/[a-z]/.test(ruta)) throw new ErrorApi('Ruta de INSAVA inválida.');
+
+  let respuesta;
+  try {
+    respuesta = await apiCliente.request({
+      url: ruta, method: 'GET', responseType: 'arraybuffer', signal,
+      headers: accessToken ? { Authorization: 'Bearer ' + accessToken } : undefined,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw new ErrorApi('Solicitud cancelada.');
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      throw new ErrorApi('La descarga tardó demasiado. Vuelve a intentar.');
+    }
+    throw new ErrorApi('No se pudo descargar el archivo. Comprueba la dirección y la red.');
+  }
+
+  const { status, data } = respuesta;
+  if (status < 200 || status >= 300) {
+    throw new ErrorApi('La API no pudo descargar el archivo (código ' + status + ').', status);
+  }
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  throw new ErrorApi('La API respondió con un archivo en un formato inesperado.');
+}

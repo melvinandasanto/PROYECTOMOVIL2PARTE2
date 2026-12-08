@@ -7,6 +7,7 @@ const Cliente = require('../modelos/cliente');
 const MetodoPago = require('../modelos/metodoPago');
 const TipoTransaccion = require('../modelos/tipoTransaccion');
 const TipoMovimiento = require('../modelos/tipoMovimiento');
+const { responderCampo } = require('../configuraciones/validarSolicitud');
 
 const incluirVenta = [Cliente, MetodoPago, { model: VentaProducto, where: { Activo: true }, required: false }];
 
@@ -27,25 +28,46 @@ exports.crear = async (req, res, next) => {
             await t.rollback();
             return res.status(400).json({ mensaje: 'Cliente y detalles de venta son obligatorios' });
         }
-        const cliente = await Cliente.findOne({ where: { IDCliente, Activo: true }, transaction: t });
-        if (!cliente) { await t.rollback(); return res.status(404).json({ mensaje: 'Cliente no encontrado' }); }
-        if (IDMetodoPago != null) {
-            const metodo = await MetodoPago.findOne({ where: { IDMetodoPago, Activo: true }, transaction: t });
-            if (!metodo) { await t.rollback(); return res.status(404).json({ mensaje: 'Método de pago activo no encontrado' }); }
+        if (!IDMetodoPago) {
+            await t.rollback();
+            return responderCampo(res, 'IDMetodoPago', 'Selecciona un método de pago.');
         }
+        const cliente = await Cliente.findOne({ where: { IDCliente, Activo: true }, transaction: t });
+        if (!cliente) { await t.rollback(); return responderCampo(res, 'IDCliente', 'Selecciona un cliente activo.', 404); }
+        const metodo = await MetodoPago.findOne({ where: { IDMetodoPago, Activo: true }, transaction: t, lock: t.LOCK.SHARE });
+        if (!metodo) { await t.rollback(); return responderCampo(res, 'IDMetodoPago', 'Selecciona un método de pago activo.', 404); }
         const tipo = await obtenerTipoVenta(t);
         if (!tipo || !tipo.Activo) { await t.rollback(); return res.status(400).json({ mensaje: 'No existe el tipo de transacción Venta de producto' }); }
-        if (new Set(detalles.map(detalle => String(detalle.IDProducto))).size !== detalles.length) {
+        const elegidos = new Set();
+        const duplicado = detalles.findIndex(({ IDProducto }) => {
+            const clave = String(IDProducto);
+            if (elegidos.has(clave)) return true;
+            elegidos.add(clave);
+            return false;
+        });
+        if (duplicado !== -1) {
             await t.rollback();
-            return res.status(400).json({ mensaje: 'Cada producto debe aparecer una sola vez en la venta' });
+            return responderCampo(res, 'detalles[' + duplicado + '].IDProducto', 'Este producto ya está en la venta.');
         }
-        const transaccion = await Transaccion.create({ IDCliente, IDMetodoPago, IDUsuario, IDTipoTransaccion: tipo.IDTipoTransaccion, Estado: 'Confirmada' }, { transaction: t });
+        const transaccion = await Transaccion.create({ IDCliente, IDMetodoPago: metodo.IDMetodoPago, IDUsuario, IDTipoTransaccion: tipo.IDTipoTransaccion, Estado: 'Confirmada' }, { transaction: t });
         let total = 0;
-        for (const detalle of detalles) {
+        for (const [indice, detalle] of detalles.entries()) {
+            const campo = 'detalles[' + indice + '].';
             const producto = await Producto.findOne({ where: { IDProducto: detalle.IDProducto, Activo: true }, transaction: t, lock: t.LOCK.UPDATE });
             const cantidad = Number(detalle.CantidadVendida);
-            if (!producto || !Number.isFinite(cantidad) || cantidad <= 0) throw new Error('Producto o cantidad inválida');
-            if (Number(producto.Cantidad) < cantidad) throw new Error(`Stock insuficiente para ${producto.Nombre}`);
+            if (!producto) {
+                await t.rollback();
+                return responderCampo(res, campo + 'IDProducto', 'Selecciona un producto activo.', 404);
+            }
+            if (!Number.isFinite(cantidad) || cantidad <= 0) {
+                await t.rollback();
+                return responderCampo(res, campo + 'CantidadVendida', 'Escribe una cantidad mayor que cero.');
+            }
+            if (Number(producto.Cantidad) < cantidad) {
+                await t.rollback();
+                return responderCampo(res, campo + 'CantidadVendida',
+                    'Existencias disponibles de ' + producto.Nombre + ': ' + producto.Cantidad + '.', 409);
+            }
             const precio = Number(producto.PrecioUnitario);
             const subtotal = Number((precio * cantidad).toFixed(2));
             total = Number((total + subtotal).toFixed(2));

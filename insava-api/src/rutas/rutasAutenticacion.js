@@ -5,11 +5,12 @@ const { body, query } = require('express-validator');
 const { rateLimit } = require('express-rate-limit');
 const controladorAutenticacion = require('../controladores/controladorAutenticacion');
 const { validarAutenticacion } = require('../configuraciones/passport');
-const { validarSolicitud } = require('../configuraciones/validarSolicitud');
+const { validarSolicitud, contrasenaValida } = require('../configuraciones/validarSolicitud');
 
 const router = Router();
 const usuarioRequerido = body('usuario').isString().trim().notEmpty().isLength({ max: 150 })
-    .withMessage('El usuario o correo electrónico es obligatorio y debe tener hasta 150 caracteres');
+    .withMessage('Ingresa tu usuario, correo o identidad. Usa hasta 150 caracteres.').bail()
+    .if(valor => valor.includes('@')).isEmail().withMessage('Escribe una dirección de correo válida.');
 const limitar = (max) => rateLimit({ windowMs: 15 * 60 * 1000, limit: max,
     handler: (req, res) => res.status(429).json({ error: 'Demasiadas solicitudes. Intente más tarde.' }) });
 const limitarPin = limitar(3);
@@ -48,8 +49,8 @@ const limitarPin = limitar(3);
  */
 
 router.post('/iniciar-sesion', limitar(20), usuarioRequerido,
-    body('contrasena').optional().isString().notEmpty(),
-    body('pin').optional().matches(/^\d{6}$/),
+    body('contrasena').optional().isString().notEmpty().withMessage('Ingresa una contraseña.'),
+    body('pin').optional().isString().matches(/^\d{6}$/).withMessage('El PIN debe tener seis dígitos.'),
     body().custom(({ contrasena, pin }) => Boolean(contrasena || pin))
         .withMessage('Debe enviar una contraseña o un PIN'),
     validarSolicitud, controladorAutenticacion.iniciarSesion);
@@ -155,7 +156,8 @@ router.post('/enviar-pin', limitarPin, usuarioRequerido, validarSolicitud, contr
  */
 router.post('/perfil/enviar-pin', validarAutenticacion, limitarPin, controladorAutenticacion.enviarPin);
 const validarPin = body('pin').isString().matches(/^\d{6}$/).withMessage('El PIN debe tener seis dígitos');
-const validarNuevaContrasena = body('nuevaContrasena').isString().isLength({ min: 8 });
+const validarNuevaContrasena = body('nuevaContrasena').custom(contrasenaValida)
+    .withMessage('Usa al menos ocho caracteres sin contar los espacios de los extremos.');
 /**
  * @swagger
  * /api/v1/autenticacion/recuperar:

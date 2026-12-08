@@ -3,7 +3,7 @@ import { ActivityIndicator, Text } from 'react-native';
 import Pagina from '../componentes/plantilla/Pagina';
 import { Aviso, Boton, Campo, Tarjeta, texto } from '../componentes/Controles';
 import Selector from '../componentes/Selector';
-import { camposDetalleVenta, modulos, nombreRegistro, prepararDatos } from '../componentes/modulos';
+import { camposDetalleVenta, modulos, nombreRegistro, prepararDatos, validarCampo } from '../componentes/modulos';
 import { useSesion } from '../componentes/Sesion';
 
 function normalizar(valor) {
@@ -30,6 +30,8 @@ function opcionesCampo(campo, referencias, clave, estadoActual) {
     .filter((registro) => registro.Activo !== false)
     .filter((registro) => clave !== 'movimientos' || campo.origen !== 'tiposMovimiento' ||
       ['Ingreso', 'Salida'].includes(registro.NombreMovimiento))
+    .filter((registro) => clave !== 'maquilas' || campo.origen !== 'origenes' ||
+      ['Stock', 'Cliente'].includes(registro.NombreOrigen))
     .map((registro) => ({
       valor: registro[origen.id],
       etiqueta: nombreRegistro(origen, registro) +
@@ -38,16 +40,23 @@ function opcionesCampo(campo, referencias, clave, estadoActual) {
     }));
 }
 
-function Entrada({ campo, valor, onChange, referencias, clave, estadoActual, ocupado }) {
+function Entrada({ campo, valor, onChange, onBlur, referencias, clave, estadoActual, ocupado, error }) {
   if (campo.tipo === 'referencia' || campo.tipo === 'opciones') {
-    return <Selector etiqueta={campo.etiqueta + (campo.opcional ? ' (opcional)' : '')}
+    return <Selector etiqueta={campo.etiqueta} obligatorio={!campo.opcional} error={error}
       opciones={opcionesCampo(campo, referencias, clave, estadoActual)}
       valor={valor} onChange={onChange} opcional={campo.opcional && campo.tipo === 'referencia'} bloqueado={ocupado} />;
   }
 
-  const teclados = { decimal: 'decimal-pad', positivo: 'decimal-pad', telefono: 'phone-pad', correo: 'email-address' };
-  return <Campo etiqueta={campo.etiqueta + (campo.opcional ? ' (opcional)' : '')}
-    value={valor} onChangeText={onChange} editable={!ocupado}
+  const teclados = { decimal: 'decimal-pad', positivo: 'decimal-pad', telefono: 'number-pad', identidad: 'number-pad', correo: 'email-address' };
+  const ayudas = {
+    fecha: 'Formato AAAA-MM-DD', clave: 'Mínimo ocho caracteres', usuario: 'Empieza con una letra',
+    telefono: '8 dígitos, sin espacios ni guiones', identidad: '13 dígitos, sin espacios ni guiones',
+    correo: 'Usa una dirección @gmail.com',
+  };
+  return <Campo etiqueta={campo.etiqueta} obligatorio={!campo.opcional} error={error} ayuda={ayudas[campo.tipo]}
+    value={valor} onChangeText={onChange} onBlur={onBlur} editable={!ocupado}
+    autoCapitalize={campo.tipo === 'nombre' ? 'words' : 'none'}
+    autoCorrect={campo.tipo === 'correo' ? false : undefined}
     secureTextEntry={campo.tipo === 'clave'} keyboardType={teclados[campo.tipo] ?? 'default'}
     placeholder={campo.tipo === 'fecha' ? 'AAAA-MM-DD' : undefined} />;
 }
@@ -79,9 +88,16 @@ export default function Formulario({ navigation, route }) {
   const [intento, reintentar] = useState(0);
   const cargaActual = carga?.ruta === ruta && carga.intento === intento ? carga : null;
   const [error, cambiarError] = useState('');
+  const [errores, cambiarErrores] = useState({});
   const [confirmacion, cambiarConfirmacion] = useState('');
   const [ocupado, cambiarOcupado] = useState(false);
   const enviando = useRef(false);
+  const origenMaquila = clave === 'maquilas' && !id && referencias.origenes?.find(
+    (registro) => String(registro.IDTipoOrigen) === String(valores.IDTipoOrigen)
+  );
+  const camposVisibles = campos.map((campo) => clave === 'maquilas' && campo.clave === 'IDProducto'
+    ? { ...campo, opcional: origenMaquila?.NombreOrigen !== 'Stock' }
+    : campo);
 
   useEffect(() => {
     if (!administrador || !formularioPermitido) return;
@@ -111,30 +127,54 @@ export default function Formulario({ navigation, route }) {
     return () => cancelar.abort();
   }, [administrador, campos, formularioPermitido, id, intento, modulo, ruta, solicitarPrivado, ventaNueva]);
 
+  function validarEntrada(campo, valor, rutaCampo, alSalir = false) {
+    cambiarErrores((actual) => {
+      if (!alSalir && !actual[rutaCampo]) return actual;
+      return { ...actual, [rutaCampo]: validarCampo(campo, valor) };
+    });
+  }
+
+  function revisarFormulario() {
+    const editados = id ? camposVisibles.filter((campo) => valores[campo.clave] !== original[campo.clave]) : camposVisibles;
+    const { datos, errores: invalidos } = prepararDatos(editados, valores, Boolean(id));
+    if (clave === 'maquilas' && datos.FechaInicio && datos.FechaEntrega && datos.FechaEntrega < datos.FechaInicio) {
+      invalidos.FechaEntrega = 'La fecha de entrega no puede ser anterior a la fecha de inicio.';
+    }
+    if (origenMaquila?.NombreOrigen === 'Stock' && !datos.IDProducto) {
+      invalidos.IDProducto = 'Selecciona el producto cuando la semilla proviene de stock.';
+    }
+    if (ventaNueva) {
+      const elegidos = new Set();
+      datos.detalles = detalles.map(({ valores: valoresDetalle }, indice) => {
+        const { datos: articulo, errores: erroresDetalle } = prepararDatos(camposDetalleVenta, valoresDetalle);
+        const prefijo = 'detalles[' + indice + '].';
+        for (const [campo, mensaje] of Object.entries(erroresDetalle)) invalidos[prefijo + campo] = mensaje;
+        if (articulo.IDProducto) {
+          if (elegidos.has(articulo.IDProducto)) invalidos[prefijo + 'IDProducto'] = 'Este producto ya está en la venta.';
+          elegidos.add(articulo.IDProducto);
+        }
+        return articulo;
+      });
+    }
+    return { datos, invalidos };
+  }
+
   async function guardar() {
     if (enviando.current || !administrador) return;
     cambiarError('');
+    const { datos, invalidos } = revisarFormulario();
+    cambiarErrores(invalidos);
+    if (Object.keys(invalidos).length) {
+      cambiarError('Revisa los campos marcados antes de continuar.');
+      return;
+    }
+    if (!Object.keys(datos).length) {
+      cambiarError('Cambia al menos un campo para guardar.');
+      return;
+    }
     enviando.current = true;
     cambiarOcupado(true);
     try {
-      const editados = id ? campos.filter((campo) => valores[campo.clave] !== original[campo.clave]) : campos;
-      const datos = prepararDatos(editados, valores, Boolean(id));
-      if (ventaNueva) {
-        datos.detalles = detalles.map((detalle) => prepararDatos(camposDetalleVenta, detalle.valores));
-        if (new Set(datos.detalles.map((detalle) => detalle.IDProducto)).size !== detalles.length) {
-          throw new Error('Cada producto solo puede aparecer una vez en la venta.');
-        }
-      }
-      if (clave === 'maquilas' && (valores.FechaInicio ?? '') > (valores.FechaEntrega ?? '')) {
-        throw new Error('La fecha de entrega no puede ser anterior a la de inicio.');
-      }
-      if (clave === 'maquilas' && !id) {
-        const origen = referencias.origenes?.find((registro) => String(registro.IDTipoOrigen) === String(datos.IDTipoOrigen));
-        if (origen?.NombreOrigen === 'Stock' && !datos.IDProducto) {
-          throw new Error('Selecciona el producto cuando el origen de la semilla es Stock.');
-        }
-      }
-      if (!Object.keys(datos).length) throw new Error('Cambia al menos un campo para guardar.');
       const respuesta = await solicitarPrivado(rutaGuardar, {
         metodo: id ? (modulo.metodoEdicion ?? 'PUT') : 'POST',
         datos,
@@ -142,6 +182,7 @@ export default function Formulario({ navigation, route }) {
       cambiarValores({});
       cambiarConfirmacion(['Registro guardado.', respuesta.aviso].filter(Boolean).join(' '));
     } catch (problema) {
+      cambiarErrores(problema.campos ?? {});
       cambiarError(problema.message);
     } finally {
       enviando.current = false;
@@ -164,37 +205,42 @@ export default function Formulario({ navigation, route }) {
 
   return (
     <Pagina>
-      <Text style={texto.titulo}>{modulo.titulo}</Text>
+      <Text accessibilityRole="header" style={texto.titulo}>{modulo.titulo}</Text>
+      <Text style={texto.normal}>Los campos con * son obligatorios.</Text>
       <Tarjeta>
-        {campos.map((campo) => {
-          const origenMaquila = clave === 'maquilas' && referencias.origenes?.find(
-            (registro) => String(registro.IDTipoOrigen) === String(valores.IDTipoOrigen)
-          );
-          const campoVisible = clave === 'maquilas' && campo.clave === 'IDProducto'
-            ? { ...campo, opcional: origenMaquila?.NombreOrigen !== 'Stock' }
-            : campo;
-          return <Entrada key={campo.clave} campo={campoVisible} referencias={referencias} clave={clave}
-            estadoActual={valores.EstadoMaquila} ocupado={ocupado}
+        {camposVisibles.map((campo) => (
+          <Entrada key={campo.clave} campo={campo} referencias={referencias} clave={clave}
+            estadoActual={original.EstadoMaquila} ocupado={ocupado} error={errores[campo.clave]}
             valor={valores[campo.clave] ?? ''}
-            onChange={(valor) => cambiarValores((actual) => ({ ...actual, [campo.clave]: valor }))} />;
-        })}
+            onBlur={() => validarEntrada(campo, valores[campo.clave], campo.clave, true)}
+            onChange={(valor) => {
+              cambiarValores((actual) => ({ ...actual, [campo.clave]: valor }));
+              validarEntrada(campo, valor, campo.clave);
+            }} />
+        ))}
       </Tarjeta>
       {ventaNueva && (
         <>
           {detalles.map((detalle, indice) => (
             <Tarjeta key={detalle.llave}>
               <Text style={texto.subtitulo}>{'Producto ' + (indice + 1)}</Text>
-              {camposDetalleVenta.map((campo) => (
-                <Entrada key={campo.clave} campo={campo} referencias={referencias} clave={clave}
-                  estadoActual={valores.EstadoMaquila} ocupado={ocupado}
-                  valor={detalle.valores[campo.clave] ?? ''}
-                  onChange={(valor) => cambiarDetalles((actual) => actual.map((elemento) => (
-                    elemento.llave === detalle.llave
-                      ? { ...elemento, valores: { ...elemento.valores, [campo.clave]: valor } } : elemento
-                  )))} />
-              ))}
+              {camposDetalleVenta.map((campo) => {
+                const rutaCampo = 'detalles[' + indice + '].' + campo.clave;
+                return <Entrada key={campo.clave} campo={campo} referencias={referencias} clave={clave}
+                  ocupado={ocupado} error={errores[rutaCampo]} valor={detalle.valores[campo.clave] ?? ''}
+                  onBlur={() => validarEntrada(campo, detalle.valores[campo.clave], rutaCampo, true)}
+                  onChange={(valor) => {
+                    cambiarDetalles((actual) => actual.map((elemento) => elemento.llave === detalle.llave
+                      ? { ...elemento, valores: { ...elemento.valores, [campo.clave]: valor } } : elemento));
+                    validarEntrada(campo, valor, rutaCampo);
+                  }} />;
+              })}
               {detalles.length > 1 && <Boton secundario texto="Quitar producto" deshabilitado={ocupado}
-                onPress={() => cambiarDetalles((actual) => actual.filter((elemento) => elemento.llave !== detalle.llave))} />}
+                onPress={() => {
+                  cambiarDetalles((actual) => actual.filter((elemento) => elemento.llave !== detalle.llave));
+                  cambiarErrores((actual) => Object.fromEntries(Object.entries(actual)
+                    .filter(([campo]) => !campo.startsWith('detalles['))));
+                }} />}
             </Tarjeta>
           ))}
           <Boton secundario texto="Agregar otro producto" deshabilitado={ocupado} onPress={() => {

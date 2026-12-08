@@ -1,13 +1,25 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { Search, Inbox } from 'lucide-react-native';
 import { File, Paths } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import Pagina from '../componentes/plantilla/Pagina';
-import { Aviso, Boton, Campo, Tarjeta, texto } from '../componentes/Controles';
+import { Aviso, Boton, Campo, Tarjeta, paleta, texto } from '../componentes/Controles';
 import Registro from '../componentes/Registro';
 import { modulos, nombreRegistro, valorRegistro } from '../componentes/modulos';
 import { useSesion } from '../componentes/Sesion';
 import useConsulta from '../componentes/useConsulta';
+
+const formatosArchivo = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  pdf: 'application/pdf', doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain', csv: 'text/csv',
+};
+const tiposArchivo = [...new Set(Object.values(formatosArchivo))];
+const limiteArchivo = 10 * 1024 * 1024;
 
 export default function Registros({ navigation, route }) {
   const { administrador, solicitarPrivado, descargarPrivado } = useSesion();
@@ -40,12 +52,7 @@ export default function Registros({ navigation, route }) {
 
   async function abrirArchivo(registro) {
     if (aperturaEnCurso.current) return;
-    const extensiones = {
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-      'application/pdf': 'pdf',
-    };
-    const extension = extensiones[registro.TipoArchivo];
+    const extension = Object.keys(formatosArchivo).find((claveArchivo) => formatosArchivo[claveArchivo] === registro.TipoArchivo);
     if (!extension) {
       Alert.alert('Formato no compatible', 'La API indicó un formato de archivo que la app no puede abrir.');
       return;
@@ -88,32 +95,37 @@ export default function Registros({ navigation, route }) {
     cambiarErrorArchivo('');
 
     try {
-      const resultado = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/png', 'application/pdf'],
-        copyToCacheDirectory: true,
-      });
+      const adjuntoMovil = Platform.OS !== 'web';
+      const resultado = adjuntoMovil
+        ? await File.pickFileAsync({ mimeTypes: tiposArchivo, multipleFiles: false })
+        : await DocumentPicker.getDocumentAsync({ type: tiposArchivo });
       if (resultado.canceled) return;
-
-      const archivo = resultado.assets?.[0];
-      if (!archivo) throw new Error('No se pudo leer el archivo seleccionado.');
-
-      const extension = archivo.name.toLowerCase().match(/\.(jpe?g|png|pdf)$/)?.[1];
-      const tipo = extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg'
-        : extension === 'png' ? 'image/png'
-          : extension === 'pdf' ? 'application/pdf' : null;
-      if (!tipo) throw new Error('Selecciona un archivo JPEG, PNG o PDF.');
-      if (archivo.size > 5 * 1024 * 1024) {
-        throw new Error('El archivo supera el límite de 5 MB.');
-      }
-
-      const datos = new FormData();
-      if (archivo.file) {
-        datos.append('archivo', archivo.file, archivo.name);
+      const archivo = adjuntoMovil ? resultado.result : resultado.assets?.[0];
+      if (!archivo) throw new Error('No se obtuvo el archivo. Selecciona una copia local en Descargas.');
+      let tipoArchivo;
+      let tamano;
+      if (adjuntoMovil) {
+        try {
+          const extension = archivo.name?.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+          tipoArchivo = Object.hasOwn(formatosArchivo, extension) ? formatosArchivo[extension] : undefined;
+          tamano = archivo.size;
+        } catch {
+          tamano = undefined;
+        }
       } else {
-        datos.append('archivo', { uri: archivo.uri, name: archivo.name, type: tipo });
+        const extension = archivo.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+        if (!Object.hasOwn(formatosArchivo, extension)) throw new Error('Elige un archivo de los formatos indicados.');
+        if (!archivo.file) throw new Error('El navegador no pudo leer el archivo seleccionado.');
+        if (archivo.size === 0) throw new Error('El archivo está vacío. Selecciona otro.');
+        tamano = archivo.size;
+      }
+      if (tamano > limiteArchivo) throw new Error('El archivo supera el límite de 10 MB.');
+      const datos = adjuntoMovil ? archivo : new FormData();
+      if (!adjuntoMovil) {
+        datos.append('archivo', archivo.file, archivo.name);
       }
 
-      const respuesta = await solicitarPrivado('/archivos', { metodo: 'POST', datos });
+      const respuesta = await solicitarPrivado('/archivos', { metodo: 'POST', datos, adjuntoMovil, tipoArchivo });
       if (!respuesta.archivo?.IDArchivo) {
         throw new Error('La API no confirmó el archivo. Actualiza el listado antes de volver a intentarlo.');
       }
@@ -128,16 +140,20 @@ export default function Registros({ navigation, route }) {
   }
 
   const encabezado = (
-    <View style={{ gap: 10 }}>
+    <View style={styles.encabezado}>
       {Boolean(transaccionId) && <Text style={texto.subtitulo}>{'Venta #' + transaccionId}</Text>}
-      <Campo etiqueta="Buscar en el listado" value={busqueda} onChangeText={cambiarBusqueda} />
+      <Tarjeta>
+        <View style={styles.busqueda}><Search size={18} color={paleta.verde} /><Text style={texto.subtitulo}>Buscar</Text></View>
+        <Campo etiqueta="Nombre, número o datos del registro" value={busqueda} onChangeText={cambiarBusqueda}
+          placeholder="Escribe para filtrar" autoCorrect={false} />
+      </Tarjeta>
       {clave === 'archivos' && Platform.OS !== 'web' && (
         <Text style={texto.normal}>Toca un archivo para abrirlo con el visor compatible del teléfono. En Android podrás elegir si hay varias aplicaciones disponibles.</Text>
       )}
       {administrador && clave === 'archivos' && (
         <>
           <Boton texto="Agregar archivo" ocupado={subiendoArchivo} onPress={agregarArchivo} />
-          <Text style={texto.normal}>Formatos: JPEG, PNG y PDF. Tamaño máximo: 5 MB.</Text>
+          <Text style={texto.normal}>JPG, JPEG, PNG, WebP, GIF, PDF, DOC, DOCX, XLSX, PPTX, TXT y CSV. Hasta 10 MB.</Text>
           <Aviso error texto={errorArchivo} />
         </>
       )}
@@ -147,6 +163,9 @@ export default function Registros({ navigation, route }) {
       {!modulo.sinInactivos && (
         <Boton secundario texto={inactivos ? 'Ver solo activos' : 'Incluir inactivos'} onPress={() => cambiarInactivos(!inactivos)} />
       )}
+      {Array.isArray(datos) && <Text accessibilityLiveRegion="polite" style={texto.normal}>
+        {visibles.length === 1 ? '1 registro' : visibles.length + ' registros'}
+      </Text>}
       <Aviso error texto={error || (respuestaInvalida ? 'La API no devolvió un listado válido.' : '')} />
       {(error || respuestaInvalida) && <Boton secundario texto="Reintentar" onPress={recargar} />}
     </View>
@@ -157,7 +176,13 @@ export default function Registros({ navigation, route }) {
       data: visibles,
       ListHeaderComponent: encabezado,
       ListEmptyComponent: cargando ? <ActivityIndicator color="#1C583E" /> : (
-        !error && !respuestaInvalida ? <Text style={texto.normal}>{busqueda.trim() ? 'No hay coincidencias.' : 'No hay registros.'}</Text> : null
+        !error && !respuestaInvalida ? (
+          <View style={styles.vacio}>
+            <Inbox size={26} color={paleta.verde} />
+            <Text style={texto.subtitulo}>{busqueda.trim() ? 'No hay coincidencias' : 'Todavía no hay registros'}</Text>
+            {Boolean(busqueda.trim()) && <Boton secundario texto="Limpiar búsqueda" onPress={() => cambiarBusqueda('')} />}
+          </View>
+        ) : null
       ),
       keyExtractor: (registro) => String(registro[modulo.id]),
       renderItem: ({ item }) => clave === 'archivos' && Platform.OS !== 'web' ? (
@@ -182,3 +207,9 @@ export default function Registros({ navigation, route }) {
     }} />
   );
 }
+
+const styles = StyleSheet.create({
+  encabezado: { gap: 10 },
+  busqueda: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  vacio: { alignItems: 'center', gap: 10, paddingVertical: 22, paddingHorizontal: 12 },
+});

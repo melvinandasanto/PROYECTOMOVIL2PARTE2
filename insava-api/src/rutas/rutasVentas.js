@@ -67,9 +67,9 @@ router.get('/', query('incluirInactivos').optional().isIn(['true', 'false']),
 router.post('/',
     body('IDCliente').isInt({ min: 1, max: Number.MAX_SAFE_INTEGER })
         .bail().custom(referenciaExistente(Cliente)).withMessage('El cliente indicado no existe'),
-    body('IDMetodoPago').optional({ values: 'null' }).isInt({ min: 1, max: Number.MAX_SAFE_INTEGER })
+    body('IDMetodoPago').isInt({ min: 1, max: Number.MAX_SAFE_INTEGER }).withMessage('Selecciona un método de pago.')
         .bail().custom(referenciaExistente(MetodoPago)).withMessage('El método de pago indicado no existe'),
-    body('detalles').isArray({ min: 1 }),
+    body('detalles').isArray({ min: 1 }).withMessage('Agrega al menos un producto a la venta.'),
     body('detalles.*.IDProducto').isInt({ min: 1, max: Number.MAX_SAFE_INTEGER })
         .bail().custom(referenciaExistente(Producto)).withMessage('Un producto indicado no existe'),
     body('detalles.*.CantidadVendida').isFloat({ gt: 0 }).bail().custom(decimalDosLugares()),
@@ -188,7 +188,6 @@ router.delete('/:id', permitirRoles('Administrador'), idPositivo, validarSolicit
  *           type: integer
  *         IDMetodoPago:
  *           type: integer
- *           nullable: true
  *         IDUsuario:
  *           type: integer
  *           nullable: true
@@ -199,6 +198,7 @@ router.delete('/:id', permitirRoles('Administrador'), idPositivo, validarSolicit
  *             $ref: '#/components/schemas/DetalleVentaEntrada'
  *       required:
  *         - IDCliente
+ *         - IDMetodoPago
  *         - detalles
  */
 

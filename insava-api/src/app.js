@@ -119,19 +119,15 @@ swaggerSetup(app);
 
 app.use((error, req, res, next) => {
     if (error instanceof multer.MulterError) {
-        return res.status(400).json({
-            mensaje: error.code === 'LIMIT_FILE_SIZE'
-                ? 'El archivo supera el tamaño máximo de 5 MB'
+        const demasiadoGrande = error.code === 'LIMIT_FILE_SIZE';
+        return res.status(demasiadoGrande ? 413 : 400).json({
+            mensaje: demasiadoGrande
+                ? 'El archivo supera el tamaño máximo de 10 MB.'
                 : 'Error al recibir el archivo',
             codigo: error.code
         });
     }
 
-    if (error.message === 'Solo se permiten imágenes JPG, JPEG, PNG y archivos PDF') {
-        return res.status(400).json({
-            mensaje: error.message
-        });
-    }
     console.error('Error al procesar solicitud:', error.name || 'Error');
     if (res.headersSent) return next(error);
     if (error.name === 'SequelizeUniqueConstraintError') {

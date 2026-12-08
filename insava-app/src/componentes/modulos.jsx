@@ -2,14 +2,14 @@ const campo = (clave, etiqueta, tipo = 'texto', opciones = {}) => ({ clave, etiq
 const opcional = { opcional: true };
 const cliente = campo('IDCliente', 'Cliente', 'referencia', { origen: 'clientes' });
 const producto = campo('IDProducto', 'Producto', 'referencia', { origen: 'productos' });
-const metodo = campo('IDMetodoPago', 'Método de pago', 'referencia', { origen: 'pagos', opcional: true });
+const metodo = campo('IDMetodoPago', 'Método de pago', 'referencia', { origen: 'pagos' });
 const cantidadVenta = campo('CantidadVendida', 'Cantidad vendida', 'positivo');
 const estadosMaquila = ['Programada', 'EnProceso', 'Lista', 'Entregada', 'Cancelada'];
 
-function catalogo(titulo, ruta, id, nombre) {
+function catalogo(titulo, ruta, id, nombre, maximo = 50) {
   return {
     titulo, ruta: '/catalogos/' + ruta, id, nombre,
-    campos: [campo(nombre, 'Nombre')], detalle: [['Activo', 'Estado']],
+    campos: [campo(nombre, 'Nombre', 'texto', { maximo })], detalle: [['Activo', 'Estado']],
   };
 }
 
@@ -19,9 +19,10 @@ export const modulos = {
     resumen: [['Cantidad', 'Existencias'], ['PrecioUnitario', 'Precio unitario']],
     detalle: [['Categoria', 'Categoría'], ['PorcentajeGerminacion', 'Germinación (%)'], ['PrecioMaquila', 'Precio de maquila'], ['IDProveedor', 'Proveedor #']],
     campos: [
-      campo('Nombre', 'Nombre'), campo('Categoria', 'Categoría'),
+      campo('Nombre', 'Nombre', 'texto', { maximo: 100 }), campo('Categoria', 'Categoría', 'texto', { maximo: 50 }),
       campo('Cantidad', 'Existencias iniciales', 'decimal', { soloCrear: true }),
-      campo('PrecioUnitario', 'Precio unitario', 'decimal'), campo('PorcentajeGerminacion', 'Germinación (%)', 'decimal', opcional),
+      campo('PrecioUnitario', 'Precio unitario', 'decimal'),
+      campo('PorcentajeGerminacion', 'Germinación (%)', 'decimal', { ...opcional, enteros: 2, limite: 99.99 }),
       campo('PrecioMaquila', 'Precio de maquila', 'decimal', opcional),
       campo('IDProveedor', 'Proveedor', 'referencia', { origen: 'proveedores', opcional: true }),
     ],
@@ -30,16 +31,20 @@ export const modulos = {
     titulo: 'Clientes', ruta: '/clientes', id: 'IDCliente', nombre: 'PrimerNombre',
     resumen: [['NumTel', 'Teléfono']], detalle: [['NumeroIdentidad', 'Identidad'], ['Correo', 'Correo']],
     campos: [
-      campo('NumeroIdentidad', 'Número de identidad'), campo('PrimerNombre', 'Primer nombre'),
-      campo('SegundoNombre', 'Segundo nombre', 'texto', opcional), campo('PrimerApellido', 'Primer apellido'),
-      campo('SegundoApellido', 'Segundo apellido', 'texto', opcional), campo('NumTel', 'Teléfono', 'telefono'),
-      campo('Correo', 'Correo', 'correo', opcional),
+      campo('NumeroIdentidad', 'Número de identidad', 'identidad'),
+      campo('PrimerNombre', 'Primer nombre', 'nombre', { maximo: 50 }),
+      campo('SegundoNombre', 'Segundo nombre', 'nombre', { ...opcional, maximo: 50 }),
+      campo('PrimerApellido', 'Primer apellido', 'nombre', { maximo: 50 }),
+      campo('SegundoApellido', 'Segundo apellido', 'nombre', { ...opcional, maximo: 50 }),
+      campo('NumTel', 'Teléfono', 'telefono'),
+      campo('Correo', 'Correo', 'correo', { maximo: 150 }),
     ],
   },
   proveedores: {
     titulo: 'Proveedores', ruta: '/proveedores', id: 'IDProveedor', nombre: 'NombreProveedor',
     resumen: [['TelefonoProveedor', 'Teléfono']],
-    campos: [campo('NombreProveedor', 'Nombre del proveedor'), campo('TelefonoProveedor', 'Teléfono', 'telefono')],
+    campos: [campo('NombreProveedor', 'Nombre del proveedor', 'texto', { maximo: 100 }),
+      campo('TelefonoProveedor', 'Teléfono', 'telefono')],
   },
   ventas: {
     titulo: 'Ventas', ruta: '/ventas', id: 'IDTransaccion', singular: 'Venta',
@@ -69,7 +74,8 @@ export const modulos = {
     detalle: [['Usuario', 'Responsable'], ['Fecha', 'Fecha']],
     campos: [
       campo('TipoGasto', 'Tipo de gasto', 'opciones', { opciones: ['Planilla', 'Alquiler', 'Energía eléctrica', 'Agua', 'Internet / Teléfono', 'Combustible', 'Mantenimiento', 'Papelería / Oficina', 'Impuestos', 'Otros'] }),
-      campo('Descripcion', 'Descripción'), campo('Monto', 'Monto', 'positivo'), campo('Usuario', 'Responsable'),
+      campo('Descripcion', 'Descripción', 'texto', { maximo: 200 }), campo('Monto', 'Monto', 'positivo'),
+      campo('Usuario', 'Responsable', 'texto', { maximo: 100 }),
       campo('Estado', 'Estado', 'opciones', { opciones: ['Registrado', 'Anulado'], opcional: true }),
     ],
   },
@@ -90,7 +96,7 @@ export const modulos = {
   },
   roles: catalogo('Roles', 'roles', 'IDRol', 'NombreRol'),
   pagos: catalogo('Métodos de pago', 'metodos-pago', 'IDMetodoPago', 'NombreMetodo'),
-  tiposTransaccion: catalogo('Tipos de transacción', 'tipos-transaccion', 'IDTipoTransaccion', 'NombreTipo'),
+  tiposTransaccion: catalogo('Tipos de transacción', 'tipos-transaccion', 'IDTipoTransaccion', 'NombreTipo', 100),
   tiposMovimiento: catalogo('Tipos de movimiento', 'tipos-movimiento', 'IDTipoMovimiento', 'NombreMovimiento'),
   origenes: catalogo('Orígenes de semilla', 'tipos-origen-semilla', 'IDTipoOrigen', 'NombreOrigen'),
   archivos: {
@@ -102,11 +108,15 @@ export const modulos = {
     resumen: [['NombreUsuario', 'Usuario'], ['Rol.NombreRol', 'Rol']],
     detalle: [['Correo', 'Correo'], ['NumeroIdentidad', 'Identidad']],
     campos: [
-      campo('NumeroIdentidad', 'Número de identidad'), campo('NombreUsuario', 'Usuario'),
-      campo('PrimerNombre', 'Primer nombre'), campo('SegundoNombre', 'Segundo nombre', 'texto', opcional),
-      campo('PrimerApellido', 'Primer apellido'), campo('SegundoApellido', 'Segundo apellido', 'texto', opcional),
-      campo('Correo', 'Correo', 'correo', opcional), campo('IDRol', 'Rol', 'referencia', { origen: 'roles' }),
-      campo('contrasena', 'Contraseña inicial (mínimo 8 caracteres)', 'clave', { soloCrear: true }),
+      campo('NumeroIdentidad', 'Número de identidad', 'identidad'),
+      campo('NombreUsuario', 'Usuario', 'usuario', { maximo: 50 }),
+      campo('PrimerNombre', 'Primer nombre', 'nombre', { maximo: 50 }),
+      campo('SegundoNombre', 'Segundo nombre', 'nombre', { ...opcional, maximo: 50 }),
+      campo('PrimerApellido', 'Primer apellido', 'nombre', { maximo: 50 }),
+      campo('SegundoApellido', 'Segundo apellido', 'nombre', { ...opcional, maximo: 50 }),
+      campo('Correo', 'Correo', 'correo', { maximo: 150 }),
+      campo('IDRol', 'Rol', 'referencia', { origen: 'roles' }),
+      campo('contrasena', 'Contraseña inicial', 'clave', { soloCrear: true }),
     ],
   },
   auditoria: {
@@ -147,37 +157,83 @@ export function valorRegistro(registro, clave) {
 
 export const camposDetalleVenta = [producto, cantidadVenta];
 
+export function validarIdentificador(entrada) {
+  const valor = entrada.trim();
+  if (!valor) return 'Escribe tu usuario, correo o identidad.';
+  if (valor.length > 150) return 'Usa hasta 150 caracteres.';
+  if (valor.includes('@') && !correoValido(valor)) return 'Escribe un correo válido, por ejemplo nombre@dominio.com.';
+  return '';
+}
+
+export function validarPin(valor) {
+  if (!valor) return 'Ingresa el PIN de seis dígitos.';
+  return /^\d{6}$/.test(valor) ? '' : 'El PIN debe tener exactamente seis dígitos.';
+}
+
+function correoValido(valor) {
+  return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(valor);
+}
+
+export function validarCampo({ tipo, opcional, enteros = 8, maximo, limite, opciones }, entrada) {
+  const original = String(entrada ?? '');
+  const valor = original.trim();
+  if (!valor) return opcional ? '' : 'Este campo es obligatorio.';
+  if (maximo && valor.length > maximo) return 'Usa hasta ' + maximo + ' caracteres.';
+  if (tipo === 'decimal' || tipo === 'positivo') {
+    const normalizado = valor.replace(',', '.');
+    const patron = new RegExp('^\\d{1,' + enteros + '}(\\.\\d{1,2})?$');
+    if (!patron.test(normalizado)) return 'Usa hasta ' + enteros + ' cifras enteras y dos decimales, sin signo.';
+    if (tipo === 'positivo' && Number(normalizado) <= 0) return 'Escribe un valor mayor que cero.';
+    if (limite !== undefined && Number(normalizado) > limite) return 'El valor máximo es ' + limite + '.';
+  }
+  if (tipo === 'referencia' && (!/^\d+$/.test(valor) || !Number.isSafeInteger(Number(valor)) || Number(valor) < 1)) {
+    return 'Selecciona un registro válido.';
+  }
+  if (tipo === 'opciones' && !opciones.includes(valor)) return 'Selecciona una opción de la lista.';
+  if (tipo === 'fecha') {
+    const fecha = new Date(valor + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(valor) || Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor) {
+      return 'Escribe una fecha válida en formato AAAA-MM-DD.';
+    }
+  }
+  if (tipo === 'correo' && (typeof entrada !== 'string' ||
+    !/^[a-z\d]+(?:\.[a-z\d]+)*(?:\+[a-z\d_-]+(?:\.[a-z\d_-]+)*)?@gmail\.com$/i.test(valor))) {
+    return 'Escribe una dirección válida que termine en @gmail.com.';
+  }
+  if (tipo === 'telefono' && !/^\d{8}$/.test(original)) {
+    return 'Escribe un teléfono de 8 dígitos, sin espacios ni guiones.';
+  }
+  if (tipo === 'nombre' && !/^\p{L}[\p{L}\p{M} .’'-]*$/u.test(valor)) {
+    return 'Escribe un nombre con letras, sin números.';
+  }
+  if (tipo === 'identidad' && !/^\d{13}$/.test(original)) {
+    return 'Escribe los 13 dígitos de la identidad hondureña, sin espacios ni guiones.';
+  }
+  if (tipo === 'usuario' && !/^[A-Za-z][A-Za-z0-9._-]{2,49}$/.test(valor)) {
+    return 'Usa de 3 a 50 caracteres. Empieza con una letra y usa letras, números, puntos, guiones o guion bajo.';
+  }
+  if (tipo === 'clave' && valor.length < 8) return 'Usa al menos ocho caracteres sin contar los espacios de los extremos.';
+  return '';
+}
+
 export function prepararDatos(campos, valores, editando = false) {
   const datos = {};
-  for (const { clave, etiqueta, tipo, opcional, enteros = 8 } of campos) {
-    const entrada = String(valores[clave] ?? '');
-    let valor = tipo === 'clave' ? entrada : entrada.trim();
-    if (!valor && opcional) {
+  const errores = {};
+  for (const campo of campos) {
+    const { clave, tipo } = campo;
+    const entrada = valores[clave] ?? '';
+    const valor = String(entrada).trim();
+    const error = validarCampo(campo, entrada);
+    if (error) {
+      errores[clave] = error;
+    } else if (!valor) {
       if (editando && tipo !== 'opciones') datos[clave] = null;
-      continue;
+    } else if (tipo === 'decimal' || tipo === 'positivo' || tipo === 'referencia') {
+      datos[clave] = Number(valor.replace(',', '.'));
+    } else {
+      datos[clave] = tipo === 'clave' ? entrada : valor;
     }
-    if (!valor) throw new Error('Completa el campo ' + etiqueta + '.');
-    if (tipo === 'decimal' || tipo === 'positivo') {
-      valor = valor.replace(',', '.');
-      const patron = new RegExp('^\\d{1,' + enteros + '}(\\.\\d{1,2})?$');
-      if (!patron.test(valor) || (tipo === 'positivo' && Number(valor) <= 0)) {
-        throw new Error('Revisa ' + etiqueta + '. Usa hasta dos decimales y una cantidad válida.');
-      }
-      valor = Number(valor);
-    }
-    if (tipo === 'referencia') {
-      valor = Number(valor);
-      if (!Number.isSafeInteger(valor) || valor < 1) throw new Error('Selecciona ' + etiqueta + '.');
-    }
-    if (tipo === 'fecha') {
-      const fecha = new Date(valor + 'T00:00:00Z');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(valor) || Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor) {
-        throw new Error(etiqueta + ' debe ser una fecha válida en formato AAAA-MM-DD.');
-      }
-    }
-    if (tipo === 'clave' && valor.length < 8) throw new Error('Usa al menos ocho caracteres en la contraseña.');
-    datos[clave] = valor;
   }
-  return datos;
+  return { datos, errores };
 }
 

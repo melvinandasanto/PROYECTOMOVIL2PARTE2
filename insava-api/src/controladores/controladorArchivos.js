@@ -2,6 +2,7 @@ const Archivo = require('../modelos/archivo');
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
+const { LIMITE_ARCHIVO, FORMATOS_ARCHIVO, identificarFormato, formatoGuardado } = require('../utilerias/formatosArchivo');
 
 // Carpeta donde se almacenarán los archivos
 const carpetaArchivos = path.join(
@@ -9,36 +10,6 @@ const carpetaArchivos = path.join(
     'public',
     'archivos'
 );
-
-// Comprobar el formato real del archivo
-const identificarTipo = (buffer) => {
-    if (
-        buffer.length >= 3 &&
-        buffer.subarray(0, 3).equals(
-            Buffer.from([0xFF, 0xD8, 0xFF])
-        )
-    ) {
-        return { tipo: 'image/jpeg', extension: '.jpg', carpeta: 'imagenes' };
-    }
-
-    if (
-        buffer.length >= 8 &&
-        buffer.subarray(0, 8).equals(
-            Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-        )
-    ) {
-        return { tipo: 'image/png', extension: '.png', carpeta: 'imagenes' };
-    }
-
-    if (
-        buffer.length >= 5 &&
-        buffer.subarray(0, 5).toString('ascii') === '%PDF-'
-    ) {
-        return { tipo: 'application/pdf', extension: '.pdf', carpeta: 'pdf' };
-    }
-
-    return null;
-};
 
 // Comprobar el ID
 const validarId = (id) => {
@@ -50,34 +21,39 @@ const validarId = (id) => {
 const obtenerRutaFisica = (archivo) => {
     const nombre = archivo.NombreArchivo;
 
-    if (!/^[a-f0-9-]{36}\.(jpg|png|pdf)$/.test(nombre)) {
+    const extension = nombre.match(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.([a-z0-9]+)$/)?.[1];
+    const formato = formatoGuardado(archivo.TipoArchivo, extension);
+    if (!formato) {
         throw new Error('Nombre de archivo almacenado no válido');
     }
-
-    const carpeta = archivo.TipoArchivo === 'application/pdf'
-        ? 'pdf'
-        : 'imagenes';
-
-    return path.join(carpetaArchivos, carpeta, nombre);
+    return path.join(carpetaArchivos, formato.carpeta, nombre);
 };
 
 // Subir archivo
 const subirArchivo = async (req, res) => {
     if (!req.file) {
         return res.status(400).json({
-            mensaje: 'Debe seleccionar una imagen o un PDF'
+            mensaje: 'Selecciona un archivo para subir.'
         });
     }
 
-    const formato = identificarTipo(req.file.buffer);
+    if (req.file.size > LIMITE_ARCHIVO) {
+        return res.status(413).json({ mensaje: 'El archivo supera el tamaño máximo de 10 MB.' });
+    }
+    const nombreOriginal = req.file.originalname.trim();
+    if (!nombreOriginal || [...nombreOriginal].length > 255 || /[\r\n\0]/.test(nombreOriginal)) {
+        return res.status(400).json({ mensaje: 'Usa un nombre de archivo válido de hasta 255 caracteres.' });
+    }
+    if (!req.file.size) return res.status(400).json({ mensaje: 'El archivo está vacío.' });
+    const formato = identificarFormato(req.file.buffer, nombreOriginal, req.file.mimetype);
 
-    if (!formato || formato.tipo !== req.file.mimetype) {
+    if (!formato) {
         return res.status(400).json({
-            mensaje: 'El archivo no es un JPG, PNG o PDF válido'
+            mensaje: 'El contenido no coincide con un formato permitido: ' + FORMATOS_ARCHIVO + '.'
         });
     }
 
-    const nombreArchivo = crypto.randomUUID() + formato.extension;
+    const nombreArchivo = crypto.randomUUID() + '.' + formato.extension;
     const rutaRelativa = path.posix.join(
         'public',
         'archivos',
@@ -105,7 +81,7 @@ const subirArchivo = async (req, res) => {
         archivoGuardado = true;
 
         const archivo = await Archivo.create({
-            NombreOriginal: req.file.originalname,
+            NombreOriginal: nombreOriginal,
             NombreArchivo: nombreArchivo,
             TipoArchivo: formato.tipo,
             RutaArchivo: rutaRelativa,
@@ -205,7 +181,9 @@ const descargarArchivo = async (req, res) => {
 
         await fs.access(rutaFisica);
 
-        res.download(rutaFisica, archivo.NombreOriginal, (error) => {
+        res.download(rutaFisica, archivo.NombreOriginal, {
+            headers: { 'Content-Type': archivo.TipoArchivo, 'X-Content-Type-Options': 'nosniff' }
+        }, (error) => {
             if (error) {
                 console.error('Error al descargar archivo:', error);
 

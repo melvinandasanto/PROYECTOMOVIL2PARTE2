@@ -2,6 +2,7 @@ const db = require('../configuraciones/db');
 const MovimientoProducto = require('../modelos/movimientoProducto');
 const Producto = require('../modelos/producto');
 const TipoMovimiento = require('../modelos/tipoMovimiento');
+const { responderCampo } = require('../configuraciones/validarSolicitud');
 
 exports.listar = async (req, res, next) => {
     try {
@@ -29,16 +30,25 @@ exports.crear = async (req, res, next) => {
             return res.status(400).json({ mensaje: 'Producto, tipo y cantidad positiva son obligatorios' });
         }
         const producto = await Producto.findByPk(IDProducto, { transaction, lock: transaction.LOCK.UPDATE });
-        if (!producto || !producto.Activo) { await transaction.rollback(); return res.status(404).json({ mensaje: 'Producto no encontrado' }); }
+        if (!producto || !producto.Activo) {
+            await transaction.rollback();
+            return responderCampo(res, 'IDProducto', 'Selecciona un producto activo.', 404);
+        }
         const tipo = await TipoMovimiento.findByPk(IDTipoMovimiento, { transaction });
-        if (!tipo || !tipo.Activo) { await transaction.rollback(); return res.status(404).json({ mensaje: 'Tipo de movimiento no encontrado' }); }
+        if (!tipo || !tipo.Activo) {
+            await transaction.rollback();
+            return responderCampo(res, 'IDTipoMovimiento', 'Selecciona un tipo de movimiento activo.', 404);
+        }
         if (!['Ingreso', 'Salida'].includes(tipo.NombreMovimiento)) {
             await transaction.rollback();
-            return res.status(400).json({ mensaje: 'El tipo debe ser Ingreso o Salida' });
+            return responderCampo(res, 'IDTipoMovimiento', 'Selecciona Ingreso o Salida.');
         }
         const esIngreso = tipo.NombreMovimiento === 'Ingreso';
         const nuevaCantidad = Number(producto.Cantidad) + (esIngreso ? Number(CantidadMovida) : -Number(CantidadMovida));
-        if (nuevaCantidad < 0) { await transaction.rollback(); return res.status(400).json({ mensaje: 'El inventario no puede quedar negativo' }); }
+        if (nuevaCantidad < 0) {
+            await transaction.rollback();
+            return responderCampo(res, 'CantidadMovida', 'Existencias disponibles: ' + producto.Cantidad + '.', 409);
+        }
         const movimiento = await MovimientoProducto.create({ IDProducto, IDTipoMovimiento, CantidadMovida, Descripcion }, { transaction });
         await producto.update({ Cantidad: nuevaCantidad }, { transaction });
         await transaction.commit();
@@ -65,7 +75,10 @@ exports.actualizar = async (req, res, next) => {
             const signo = tipo?.NombreMovimiento === 'Ingreso' ? 1 : tipo?.NombreMovimiento === 'Salida' ? -1 : 0;
             if (!producto || !signo) { await transaction.rollback(); return res.status(409).json({ mensaje: 'El movimiento no tiene producto o dirección válida' }); }
             const nuevaCantidad = Number(producto.Cantidad) + signo * (Number(req.body.CantidadMovida) - Number(movimiento.CantidadMovida));
-            if (nuevaCantidad < 0) { await transaction.rollback(); return res.status(400).json({ mensaje: 'El inventario no puede quedar negativo' }); }
+            if (nuevaCantidad < 0) {
+                await transaction.rollback();
+                return responderCampo(res, 'CantidadMovida', 'El ajuste dejaría el inventario en negativo. Revisa la cantidad.', 409);
+            }
             await producto.update({ Cantidad: nuevaCantidad }, { transaction });
             cambios.CantidadMovida = req.body.CantidadMovida;
         }

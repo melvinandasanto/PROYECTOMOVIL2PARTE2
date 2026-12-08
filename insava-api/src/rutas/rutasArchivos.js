@@ -143,16 +143,18 @@ router.get('/:id/descargar', idPositivo, validarSolicitud, controladorArchivos.d
  *               archivo:
  *                 type: string
  *                 format: binary
- *                 description: Archivo JPG, PNG o PDF. Máximo 5 MB.
+ *                 description: JPG, JPEG, PNG, WebP, GIF, PDF, DOC, DOCX, XLSX, PPTX, TXT o CSV. Máximo 10 MB.
  *     responses:
  *       '201':
  *         description: Archivo subido correctamente
  *       '400':
- *         description: Archivo inválido o demasiado grande
+ *         description: Archivo vacío, inválido o de un formato no permitido
  *       '401':
  *         description: No autenticado
  *       '403':
  *         description: Se requiere el rol Administrador
+ *       '413':
+ *         description: El archivo supera el tamaño máximo de 10 MB
  *       '500':
  *         description: Error interno del servidor o del servicio de correo
  */
@@ -160,7 +162,7 @@ router.get('/:id/descargar', idPositivo, validarSolicitud, controladorArchivos.d
 router.post(
     '/',
     subirArchivo.single('archivo'),
-    body('archivo').custom((_, { req }) => Boolean(req.file)).withMessage('Debe seleccionar una imagen o un PDF'),
+    body('archivo').custom((_, { req }) => Boolean(req.file)).withMessage('Selecciona un archivo para subir.'),
     validarSolicitud,
     controladorArchivos.subirArchivo
 );
@@ -250,7 +252,15 @@ router.delete('/:id', permitirRoles('Administrador'), idPositivo, validarSolicit
  *           enum:
  *             - image/jpeg
  *             - image/png
+ *             - image/webp
+ *             - image/gif
  *             - application/pdf
+ *             - application/msword
+ *             - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+ *             - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+ *             - application/vnd.openxmlformats-officedocument.presentationml.presentation
+ *             - text/plain
+ *             - text/csv
  *         RutaArchivo:
  *           type: string
  *           maxLength: 500

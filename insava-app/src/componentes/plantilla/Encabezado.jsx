@@ -3,10 +3,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Sprout } from 'lucide-react-native';
+import { paleta } from '../Controles';
 
 export default function Encabezado({ titulo, volver }) {
   return (
-    <LinearGradient colors={['#123B2D', '#205842']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+    <LinearGradient colors={[paleta.bosque, paleta.verde]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
       <SafeAreaView edges={['top', 'left', 'right']}>
         <View style={styles.contenido}>
           {volver ? (
@@ -27,7 +28,7 @@ export default function Encabezado({ titulo, volver }) {
 }
 
 const styles = StyleSheet.create({
-  contenido: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 14 },
+  contenido: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18, paddingVertical: 12 },
   icono: {
     width: 46, height: 46, borderRadius: 10, backgroundColor: '#ffffff18',
     alignItems: 'center', justifyContent: 'center',

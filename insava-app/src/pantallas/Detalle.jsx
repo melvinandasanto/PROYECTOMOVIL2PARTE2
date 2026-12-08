@@ -98,10 +98,10 @@ export default function Detalle({ navigation, route }) {
             })} />
           )}
           {clave === 'ventas' && administrador && registro.Activo !== false && registro.Estado !== 'Cancelada' && (
-            <Boton secundario texto="Cancelar venta" ocupado={cancelando} onPress={confirmarCancelacion} />
+            <Boton secundario peligro texto="Cancelar venta" ocupado={cancelando} onPress={confirmarCancelacion} />
           )}
           {clave === 'archivos' && administrador && registro.Activo !== false && (
-            <Boton secundario texto="Eliminar archivo" ocupado={eliminandoArchivo} onPress={confirmarEliminacionArchivo} />
+            <Boton secundario peligro texto="Eliminar archivo" ocupado={eliminandoArchivo} onPress={confirmarEliminacionArchivo} />
           )}
           {editable && <Boton texto="Editar registro" onPress={() => navigation.push('Formulario', { clave, id })} />}
         </>

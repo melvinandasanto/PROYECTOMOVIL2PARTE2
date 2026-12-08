@@ -211,14 +211,17 @@ basicos o los que ya usan otros registros estan protegidos y devuelven
 PROVEEDORES - /api/v1/proveedores
 POST: {"NombreProveedor":"Nombre del proveedor",
        "TelefonoProveedor":"99999999"}
-Son obligatorios ambos campos. GET permite buscar. PUT /{id} acepta,
+Son obligatorios ambos campos. TelefonoProveedor es texto de 8 digitos sin
+separadores. GET permite buscar. PUT /{id} acepta,
 por ejemplo, {"TelefonoProveedor":"88888888"}. DELETE /{id} desactiva.
 
 CLIENTES - /api/v1/clientes
-POST: {"NumeroIdentidad":"IDENTIDAD_UNICA","PrimerNombre":"Nombre",
-       "PrimerApellido":"Apellido","NumTel":"99999999"}
-Esos cuatro campos son obligatorios. SegundoNombre, SegundoApellido,
-Correo y Activo son opcionales. PUT /{id} puede usar
+POST: {"NumeroIdentidad":"0000000000001","PrimerNombre":"Nombre",
+       "PrimerApellido":"Apellido","NumTel":"99999999","Correo":"<TU_GMAIL>"}
+Esos cinco campos son obligatorios. Escribe el DNI hondureno con 13 digitos,
+el telefono con 8 y un correo que termine en @gmail.com. Envia el DNI y el
+telefono como texto sin separadores. SegundoNombre, SegundoApellido y Activo
+son opcionales. PUT /{id} valida el Gmail si modificas el correo. Por ejemplo,
 {"PrimerNombre":"Nuevo nombre"} o {"Activo":false}. GET base puede
 incluir registros inactivos. Usa un cliente activo para ventas.
 
@@ -244,20 +247,20 @@ USUARIOS - /api/v1/usuarios (solo Administrador)
    quieres asignar. Si quieres un rol nuevo, crealo antes con
    POST /api/v1/catalogos/roles, tambien como Administrador.
 2) POST con tus datos:
-   {"NumeroIdentidad":"IDENTIDAD_UNICA","NombreUsuario":"UsuarioNuevo",
+   {"NumeroIdentidad":"0000000000002","NombreUsuario":"UsuarioNuevo",
     "PrimerNombre":"Nombre","PrimerApellido":"Apellido",
     "contrasena":"<TU_CLAVE_PRIVADA>","IDRol":1,
-    "Correo":"<TU_CORREO_REAL>"}
+    "Correo":"<TU_GMAIL>"}
    Sustituye el ID por el valor consultado, y cambia identidad, usuario,
    clave y correo antes de Execute. El 1 es solo un ejemplo de formato.
-   Si no hay correo accesible, omite Correo, pero esa cuenta no podra
-   recibir PIN de recuperacion. NombreUsuario e identidad deben ser unicos.
-3) Un 201 devuelve el ID y rol, sin contrasena ni hash. Si agregaste
-   un Correo valido, el sistema intenta enviar a esa direccion un mensaje con
+   El Gmail es obligatorio al crear una cuenta y se valida al cambiarlo.
+   NombreUsuario, identidad y correo deben ser unicos.
+   En altas y cambios, escribe el DNI hondureno con 13 digitos sin separadores.
+3) Un 201 devuelve el ID y rol, sin contrasena ni hash. El sistema intenta
+   enviar al correo registrado un mensaje con
    asunto "Cuenta creada en INSAVA" despues de guardar la cuenta.
    Revisa la bandeja de entrada y correo no deseado. Si el envio SMTP
    falla, la cuenta sigue creada y el JSON 201 incluye el campo aviso.
-   Si falta Correo, no se envia ese mensaje ni se podra recibir PIN.
 4) GET base lista cuentas activas; GET /{id} consulta una; PUT /{id}
    cambia campos permitidos, por ejemplo {"PrimerNombre":"Nuevo nombre"}.
    DELETE /{id} desactiva. No puedes desactivar tu propia cuenta ni
@@ -268,50 +271,36 @@ USUARIOS - /api/v1/usuarios (solo Administrador)
    GET /api/v1/catalogos/roles que ese ID siga correspondiendo a Basico.
 
 TRANSACCIONES - /api/v1/transacciones
-POST: {"IDCliente":1,"IDTipoTransaccion":1}
-Ambos ID son obligatorios: obtenlos de GET clientes y GET catalogo de
-tipos de transaccion. IDMetodoPago es opcional. El servidor toma
-IDUsuario del JWT. GET base lista, GET /{id} consulta, PUT /{id}
-edita datos permitidos, por ejemplo {"Estado":"Confirmada"}, y
-DELETE /{id} desactiva una transaccion independiente. Si tiene
-venta, maquila u operaciones vinculadas, PUT o DELETE puede dar 409;
-modifica o cancela desde el modulo especifico.
+GET base lista y GET /{id} consulta. Las ventas y las maquilas generan
+sus transacciones. Las escrituras se realizan desde el modulo de origen.
 
 MAQUILAS - /api/v1/maquilas
-POST: {"IDTransaccion":1,"IDTipoOrigen":1,"CantidadMaquilada":5,
+POST: {"IDCliente":1,"IDTipoOrigen":1,"CantidadMaquilada":5,
        "PrecioPorUnidad":10.50,"FechaInicio":"2026-11-11",
        "FechaEntrega":"2026-11-12"}
-Sustituye los ID por una transaccion y un origen existentes. Las fechas
-usan AAAA-MM-DD; cantidad positiva y precio no negativo. IDProducto
-es opcional. GET lista o consulta /{id}; PUT /{id} cambia, por
-ejemplo, {"CantidadMaquilada":6}; DELETE /{id} desactiva.
+Sustituye los ID por un cliente y un origen activos. Las fechas usan
+AAAA-MM-DD; cantidad positiva y precio no negativo. IDProducto es
+obligatorio para origen Stock. El servidor crea la transaccion.
+GET lista o consulta /{id}; PATCH /{id}/estado cambia el estado.
 
 9. VENTAS Y DETALLES
 
 VENTAS - /api/v1/ventas (JWT)
 Antes: crea/consulta un cliente activo y productos activos con stock.
 POST:
-   {"IDCliente":1,"detalles":[{"IDProducto":1,"CantidadVendida":2}]}
-Reemplaza ambos ID. detalles debe ser un arreglo con al menos un
-producto; CantidadVendida debe ser positiva y no superar el stock.
-IDMetodoPago es opcional. Un 201 devuelve IDTransaccion, total y
-detalles. La API registra la venta y descuenta inventario.
-GET base lista; GET /{id} consulta. PUT /{id}, solo Administrador,
-acepta IDCliente y/o IDMetodoPago, por ejemplo {"IDMetodoPago":1};
-no sirve para cambiar cantidades. DELETE /{id}, solo Administrador,
+   {"IDCliente":1,"IDMetodoPago":1,"detalles":[{"IDProducto":1,"CantidadVendida":2}]}
+Cliente, metodo de pago activo y al menos un producto son obligatorios.
+CantidadVendida debe ser positiva y no superar el stock. Un 201 devuelve
+IDTransaccion, total y detalles. La API descuenta el inventario.
+GET base lista y GET /{id} consulta. DELETE /{id}, solo Administrador,
 cancela la venta y restaura existencias. Consulta el producto antes
 y despues para comprobar la cantidad. Una venta cancelada aparece
 con incluirInactivos=true en GET si el filtro esta disponible.
 
 DETALLES DE VENTA - /api/v1/detalles-venta (JWT)
 GET base lista; transaccionId filtra una venta. GET /{id} consulta
-un detalle. POST, solo Administrador, agrega otro producto a una
-venta existente:
-   {"IDTransaccion":1,"IDProducto":2,"CantidadVendida":1}
-No repitas un producto que ya esta en esa venta. PUT /{id}, solo
-Administrador, cambia unicamente {"CantidadVendida":3} y recalcula
-stock y total. DELETE /{id}, solo Administrador, desactiva el detalle
-y restaura stock; si era el ultimo, tambien cancela la venta.
+un detalle. Los detalles se crean al registrar la venta. La cancelacion
+se hace desde la venta y restaura el inventario.
 
 10. INVENTARIO
 
@@ -333,7 +322,9 @@ a ventas/transacciones se administran desde su modulo, no aqui.
 
 Ruta base: /api/v1/archivos (JWT).
 GET lista archivos activos. POST: pulsa Try it out, Choose File en
-archivo, elige un JPG, PNG o PDF real de maximo 5 MB y pulsa Execute.
+archivo, elige un archivo compatible de maximo 10 MB y pulsa Execute.
+Se permiten JPG, JPEG, PNG, WebP, GIF, PDF, DOC, DOCX, XLSX, PPTX,
+TXT y CSV. TXT y CSV deben estar en UTF-8. El exceso devuelve 413.
 Esta operacion usa multipart/form-data, no JSON. Un 201 devuelve
 archivo.IDArchivo. El servidor comprueba tipo y contenido; un archivo
 incorrecto o demasiado grande responde 400.
@@ -438,3 +429,49 @@ esta API use la ruta vulnerable, pero no prueba riesgo cero. No se aplico
 la correccion automatica: npm propone sustituir Sequelize 6 por la
 version 3, un cambio incompatible. Antes de usar el sistema con clientes
 reales, revisa una actualizacion compatible y vuelve a ejecutar npm audit.
+
+14. INTEGRACION MOVIL Y VALIDACIONES — 07/12/2026
+
+El frontend conserva App.jsx, componentes/plantilla, navegacion y
+pantallas. Usa Axios en componentes/api.jsx e index.js registra Expo.
+El modulo de archivos usa expo-document-picker y expo-file-system.
+El backend sigue separado en insava-api.
+
+Los formularios marcan los campos obligatorios y muestran errores junto
+al dato rechazado. La API valida los datos tambien. El inicio de sesion
+devuelve el campo y el mensaje de validacion sin repetir la credencial.
+Una venta sin stock se rechaza con 409, informa la cantidad disponible
+y el error se muestra junto al producto afectado.
+
+Clientes y Usuarios requieren Gmail al crear registros y al cambiar el
+correo. La API conserva el correo anterior cuando se edita otro campo.
+El inicio de sesion sigue aceptando los correos registrados. En el login,
+Mostrar y Ocultar permiten revisar la clave antes de enviar el formulario.
+El modo PIN mantiene su campo oculto al cambiar de modo.
+
+Para probar por QR, inicia la API en el puerto 3000 y ejecuta npx expo
+start dentro de insava-app. Conecta la PC y el telefono a la misma red.
+Si cambia la IP de la PC, actualiza BASE_URL en componentes/api.jsx y
+comprueba /api-docs/ desde el navegador del telefono.
+
+Las verificaciones de esta revision usaron Express y MySQL con un esquema
+temporal. Pasaron los 16 listados de la app mas la ruta de transacciones,
+permisos, altas y ediciones, ventas y su cancelacion, existencias,
+transiciones de maquila, carga y descarga protegida de archivos, PIN y
+cierre de sesion. Se verifico Gmail obligatorio en altas y al cambiar el
+correo. En un Galaxy A34 se comprobo que alternar Mostrar y Ocultar
+conserva la clave y que el campo vuelve oculto al regresar del modo PIN.
+El correo se simulo y el esquema se elimino. El envio SMTP real queda pendiente.
+
+En Android la carga usa el selector de expo-file-system y su tarea de
+subida multipart con el campo archivo. Conserva el token Bearer. La API
+limita cada archivo a 10 MB y comprueba el formato antes de guardarlo.
+Si el selector no puede leer un archivo remoto, descarga primero una
+copia en Descargas. La apertura usa el visor instalado en el telefono.
+
+Los SVG de referencia usados en el diseno estan en
+insava-app/assets/img/iconos, con la licencia de Lucide. El cliente
+mantiene la biblioteca para aplicar el color y el tamano en cada vista.
+En un esquema MySQL temporal se comprobaron carga y descarga de los
+formatos admitidos, 10 MB exactos, rechazo 413 por exceso, rechazo 400
+por formato invalido y rechazo 403 para un usuario sin permiso de subida.

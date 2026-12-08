@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Campo, texto } from './Controles';
+import { ChevronDown } from 'lucide-react-native';
+import { Campo, Etiqueta, MensajeCampo, paleta, texto } from './Controles';
 
-export default function Selector({ etiqueta, opciones, valor, onChange, opcional, bloqueado }) {
+export default function Selector({ etiqueta, opciones, valor, onChange, opcional, bloqueado, obligatorio, error }) {
   const [abierto, cambiarAbierto] = useState(false);
   const [buscar, cambiarBuscar] = useState('');
   const seleccion = opciones.find((opcion) => String(opcion.valor) === String(valor));
@@ -20,12 +21,15 @@ export default function Selector({ etiqueta, opciones, valor, onChange, opcional
 
   return (
     <View style={styles.caja}>
-      <Text style={texto.subtitulo}>{etiqueta}</Text>
-      <Pressable disabled={bloqueado} onPress={() => cambiarAbierto(true)} style={styles.seleccion}
+      <Etiqueta etiqueta={etiqueta} obligatorio={obligatorio} />
+      <Pressable disabled={bloqueado} onPress={() => cambiarAbierto(true)} style={[styles.seleccion, error && styles.error]}
         accessibilityRole="button" accessibilityState={{ expanded: abierto, disabled: Boolean(bloqueado) }}
-        accessibilityLabel={etiqueta + ' · ' + (seleccion?.etiqueta || 'Seleccionar')}>
-        <Text style={texto.normal}>{seleccion?.etiqueta || (valor ? 'Registro #' + valor : 'Seleccionar')}</Text>
+        accessibilityLabel={etiqueta + (obligatorio ? ', obligatorio' : '') + ' · ' + (seleccion?.etiqueta || 'Seleccionar')}
+        accessibilityHint={error}>
+        <Text style={[texto.normal, styles.valor]}>{seleccion?.etiqueta || (valor ? 'Registro #' + valor : 'Seleccionar')}</Text>
+        <ChevronDown size={19} color={paleta.verde} />
       </Pressable>
+      <MensajeCampo error={error} />
       <Modal visible={abierto && !bloqueado} transparent animationType="slide" onRequestClose={cerrar}>
         <View style={styles.fondo}>
           <Pressable accessibilityRole="button" accessibilityLabel="Cerrar selector"
@@ -66,7 +70,10 @@ export default function Selector({ etiqueta, opciones, valor, onChange, opcional
 
 const styles = StyleSheet.create({
   caja: { gap: 5 },
-  seleccion: { backgroundColor: '#F2F6F0', borderColor: '#B4C9BA', borderWidth: 1, borderRadius: 8, minHeight: 46, justifyContent: 'center', padding: 11 },
+  seleccion: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: paleta.superficie,
+    borderColor: '#ABBDB0', borderWidth: 1, borderRadius: 12, minHeight: 50, padding: 12 },
+  valor: { flex: 1 },
+  error: { borderColor: paleta.error, backgroundColor: paleta.fondoError },
   fondo: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.45)', padding: 18 },
   panel: { width: '100%', maxWidth: 600, maxHeight: '85%', backgroundColor: '#F2F6F0', borderRadius: 16, padding: 18, gap: 12 },
   opcion: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#D7E4D9' },

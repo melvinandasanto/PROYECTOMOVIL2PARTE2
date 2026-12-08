@@ -1,6 +1,7 @@
 import { create } from 'axios';
+import { UploadType } from 'expo-file-system';
 
-const BASE_URL = 'http://192.168.1.26:3000';
+const BASE_URL = 'http://192.168.1.147:3000';
 
 export function urlApi() {
   const direccion = BASE_URL.trim().replace(/\/+$/, '');
@@ -26,15 +27,94 @@ export const apiCliente = create({
 });
 
 export class ErrorApi extends Error {
-  constructor(mensaje, estado) {
+  constructor(mensaje, estado, campos = {}) {
     super(mensaje);
     this.estado = estado;
+    this.campos = campos;
   }
 }
 
-export async function solicitar(ruta, { metodo = 'GET', datos = undefined, accessToken = undefined, signal = undefined } = {}) {
+function errorRespuesta(estado, contenido) {
+  const campos = {};
+  const generales = [];
+  if (Array.isArray(contenido?.errores)) {
+    for (const error of contenido.errores) {
+      const campo = error.campo ?? error.path;
+      const detalle = error.mensaje ?? error.msg;
+      const mensaje = typeof detalle === 'string' && detalle !== 'Invalid value'
+        ? detalle : 'Revisa el valor ingresado.';
+      if (campo && typeof campo === 'string') campos[campo] = mensaje;
+      else generales.push(mensaje);
+    }
+  }
+  if (Array.isArray(contenido?.campos)) {
+    for (const campo of contenido.campos) {
+      if (typeof campo === 'string') campos[campo] ??= 'Revisa el valor ingresado.';
+    }
+  }
+  const mensajes = {
+    400: 'Revisa los datos ingresados.',
+    401: 'No se pudo autenticar la solicitud.',
+    403: 'Tu cuenta no tiene permiso para realizar esta acción.',
+    404: 'El registro solicitado no está disponible.',
+    409: 'Hay un conflicto con los datos actuales. Actualiza el listado e inténtalo de nuevo.',
+    413: 'El archivo supera el tamaño máximo de 10 MB.',
+    429: 'Hiciste demasiados intentos. Espera unos minutos e inténtalo nuevamente.',
+  };
+  const mensaje = contenido?.mensaje || contenido?.error || generales[0] ||
+    mensajes[estado] || (estado >= 500 ? 'INSAVA no pudo completar la solicitud. Inténtalo más tarde.' : 'La API respondió con código ' + estado + '.');
+  return new ErrorApi(mensaje, estado, campos);
+}
+
+async function subirAdjunto(ruta, archivo, accessToken, tipoArchivo) {
+  const controlador = new AbortController();
+  const limite = setTimeout(() => controlador.abort(), 60000);
+  let tarea;
+  try {
+    tarea = archivo.createUploadTask(apiCliente.defaults.baseURL + ruta, {
+      httpMethod: 'POST',
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'archivo',
+      mimeType: tipoArchivo,
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + accessToken },
+      signal: controlador.signal,
+    });
+    const respuesta = await tarea.uploadAsync();
+    let contenido = null;
+    if (respuesta.body?.trimStart().startsWith('{')) {
+      try {
+        contenido = JSON.parse(respuesta.body);
+      } catch {
+        contenido = null;
+      }
+    }
+    if (respuesta.status < 200 || respuesta.status >= 300) throw errorRespuesta(respuesta.status, contenido);
+    if (!contenido || typeof contenido !== 'object') {
+      throw new ErrorApi('INSAVA no devolvió la confirmación de la carga. Actualiza el listado antes de repetirla.');
+    }
+    return contenido;
+  } catch (error) {
+    if (error instanceof ErrorApi) throw error;
+    if (controlador.signal.aborted) {
+      throw new ErrorApi('INSAVA tardó demasiado en confirmar la carga. Actualiza el listado antes de repetirla.');
+    }
+    if (/file.?not.?found|no such file|permission|denied|read|openinputstream|inaccessible/i.test(error.message ?? '')) {
+      throw new ErrorApi('Android no pudo abrir ese archivo. Guárdalo en Descargas y selecciona esa copia.');
+    }
+    throw new ErrorApi('No se pudo completar el envío del archivo. Actualiza el listado antes de repetirlo.');
+  } finally {
+    clearTimeout(limite);
+    if (tarea) tarea.release();
+  }
+}
+
+export async function solicitar(ruta, { metodo = 'GET', datos = undefined, accessToken = undefined, signal = undefined, adjuntoMovil = false, tipoArchivo = undefined } = {}) {
   if (!apiCliente.defaults.baseURL) throw new ErrorApi('Configura una dirección de la API de INSAVA válida.');
   if (!/^\/[a-z]/.test(ruta)) throw new ErrorApi('Ruta de INSAVA inválida.');
+  if (adjuntoMovil && metodo === 'POST' && ruta === '/archivos') {
+    if (!accessToken) throw new ErrorApi('Inicia sesión para cargar un archivo.', 401);
+    return subirAdjunto(ruta, datos, accessToken, tipoArchivo);
+  }
 
   let respuesta;
   try {
@@ -60,15 +140,7 @@ export async function solicitar(ruta, { metodo = 'GET', datos = undefined, acces
   const tipo = headers['content-type'];
   const contenido = typeof tipo === 'string' && tipo.includes('application/json') ? data : null;
   if (status < 200 || status >= 300) {
-    const validaciones = Array.isArray(contenido?.errores) ? contenido.errores.map((error) => {
-      const campo = error.campo ?? error.path;
-      const mensaje = error.mensaje ?? error.msg;
-      return campo && mensaje ? campo + ' · ' + mensaje : mensaje;
-    }).filter(Boolean).join('\n') : '';
-    throw new ErrorApi(
-      validaciones || contenido?.mensaje || contenido?.error || 'La API respondió con código ' + status + '.',
-      status
-    );
+    throw errorRespuesta(status, contenido);
   }
   if (!contenido || typeof contenido !== 'object') {
     throw new ErrorApi('La dirección respondió, pero no entregó datos de INSAVA.');
@@ -96,7 +168,7 @@ export async function solicitarBinario(ruta, { accessToken = undefined, signal =
 
   const { status, data } = respuesta;
   if (status < 200 || status >= 300) {
-    throw new ErrorApi('La API no pudo descargar el archivo (código ' + status + ').', status);
+    throw errorRespuesta(status, null);
   }
   if (data instanceof ArrayBuffer) return new Uint8Array(data);
   if (ArrayBuffer.isView(data)) {

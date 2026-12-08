@@ -3,19 +3,23 @@
 const { Router } = require('express');
 const { body } = require('express-validator');
 const controladorClientes = require('../controladores/controladorClientes');
-const { idPositivo, cuerpoNoVacio, filtrosListado, validarSolicitud } = require('../configuraciones/validarSolicitud');
+const { idPositivo, cuerpoNoVacio, filtrosListado, validarSolicitud, nombreValido, identidadValida, telefonoValido, correoGmail } = require('../configuraciones/validarSolicitud');
 
 const router = Router();
 const textoRequerido = (campo, maximo, crear) => body(campo)[crear ? 'exists' : 'optional']()
     .isString().trim().notEmpty().isLength({ max: maximo });
 const validarCampos = (crear) => [
-    textoRequerido('NumeroIdentidad', 50, crear),
-    textoRequerido('PrimerNombre', 50, crear),
-    textoRequerido('PrimerApellido', 50, crear),
-    textoRequerido('NumTel', 15, crear),
-    body('SegundoNombre').optional({ values: 'null' }).isString().isLength({ max: 50 }),
-    body('SegundoApellido').optional({ values: 'null' }).isString().isLength({ max: 50 }),
-    body('Correo').optional({ values: 'null' }).if(valor => valor !== '').isEmail().isLength({ max: 150 }),
+    body('NumeroIdentidad')[crear ? 'exists' : 'optional']().custom(identidadValida)
+        .withMessage('Escribe los 13 dígitos de la identidad hondureña, sin espacios ni guiones.'),
+    textoRequerido('PrimerNombre', 50, crear).bail().custom(nombreValido).withMessage('Escribe un nombre sin números.'),
+    textoRequerido('PrimerApellido', 50, crear).bail().custom(nombreValido).withMessage('Escribe un apellido sin números.'),
+    body('NumTel')[crear ? 'exists' : 'optional']().custom(telefonoValido)
+        .withMessage('Escribe un teléfono de 8 dígitos, sin espacios ni guiones.'),
+    body('SegundoNombre').optional({ values: 'null' }).isString().trim().isLength({ max: 50 })
+        .bail().custom(valor => !valor || nombreValido(valor)).withMessage('Escribe un nombre sin números.'),
+    body('SegundoApellido').optional({ values: 'null' }).isString().trim().isLength({ max: 50 })
+        .bail().custom(valor => !valor || nombreValido(valor)).withMessage('Escribe un apellido sin números.'),
+    correoGmail(crear),
     body('Activo').optional().custom(valor => typeof valor === 'boolean').withMessage('Activo debe ser true o false sin comillas')
 ];
 
@@ -205,7 +209,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorClientes.eliminar
  *           readOnly: true
  *         NumeroIdentidad:
  *           type: string
- *           maxLength: 50
+ *           description: Para altas y cambios, DNI hondureño de 13 dígitos sin separadores
  *         PrimerNombre:
  *           type: string
  *           maxLength: 50
@@ -222,12 +226,13 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorClientes.eliminar
  *           nullable: true
  *         NumTel:
  *           type: string
- *           maxLength: 15
+ *           description: Para altas y cambios, teléfono de 8 dígitos sin separadores
  *         Correo:
  *           type: string
  *           format: email
  *           maxLength: 150
  *           nullable: true
+ *           description: Gmail obligatorio en altas. En ediciones, se valida si se envía. Los registros anteriores pueden tener otro valor.
  *         Activo:
  *           type: boolean
  *           default: true
@@ -237,6 +242,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorClientes.eliminar
  *         - PrimerNombre
  *         - PrimerApellido
  *         - NumTel
+ *         - Correo
  */
 
 module.exports = router;

@@ -3,6 +3,7 @@ import { Text } from 'react-native';
 import Pagina from '../componentes/plantilla/Pagina';
 import { Aviso, Boton, Campo, Tarjeta, texto } from '../componentes/Controles';
 import { solicitar } from '../componentes/api';
+import { validarCampo, validarIdentificador, validarPin } from '../componentes/modulos';
 import { useSesion } from '../componentes/Sesion';
 
 export default function Recuperacion({ navigation, route }) {
@@ -14,23 +15,32 @@ export default function Recuperacion({ navigation, route }) {
   const [confirmacion, cambiarConfirmacion] = useState('');
   const [aviso, cambiarAviso] = useState('');
   const [error, cambiarError] = useState('');
+  const [campos, cambiarCampos] = useState({});
   const [terminado, cambiarTerminado] = useState(false);
   const [ocupado, cambiarOcupado] = useState('');
   const enviando = useRef(false);
+
+  function actualizar(campo, cambiar) {
+    return (valor) => {
+      cambiar(valor);
+      cambiarError('');
+      cambiarCampos((actual) => ({ ...actual, [campo]: '', ...(campo === 'nuevaContrasena' ? { confirmacion: '' } : {}) }));
+    };
+  }
 
   async function enviar(accion) {
     if (enviando.current || terminado) return;
     const cuenta = identificador.trim();
     cambiarError('');
     cambiarAviso('');
-    if (!privada && !cuenta) {
-      cambiarError('Escribe el usuario o correo de la cuenta.');
-      return;
-    }
-    if (accion === 'clave' && (!/^\d{6}$/.test(pin) || clave.length < 8 || clave !== confirmacion)) {
-      cambiarError('Ingresa el PIN de seis dígitos y confirma una contraseña de al menos ocho caracteres.');
-      return;
-    }
+    const invalidos = { usuario: privada ? '' : validarIdentificador(cuenta) };
+    if (accion === 'clave') Object.assign(invalidos, {
+      pin: validarPin(pin),
+      nuevaContrasena: validarCampo({ tipo: 'clave' }, clave),
+      confirmacion: !confirmacion ? 'Confirma la nueva contraseña.' : (clave !== confirmacion ? 'Las contraseñas no coinciden.' : ''),
+    });
+    cambiarCampos(invalidos);
+    if (Object.values(invalidos).some(Boolean)) return;
     enviando.current = true;
     cambiarOcupado(accion);
     try {
@@ -56,6 +66,7 @@ export default function Recuperacion({ navigation, route }) {
         }
       }
     } catch (problema) {
+      cambiarCampos(problema.campos ?? {});
       cambiarError(problema.message);
     } finally {
       enviando.current = false;
@@ -69,17 +80,22 @@ export default function Recuperacion({ navigation, route }) {
       {!terminado && (
         <>
           <Tarjeta>
-            {!privada && <Campo etiqueta="Usuario, correo o identidad" value={identificador}
-              onChangeText={cambiarIdentificador} editable={!ocupado} maxLength={150} />}
+            <Text accessibilityRole="header" style={texto.subtitulo}>Solicitar PIN</Text>
+            {!privada && <Campo etiqueta="Usuario, correo o identidad" obligatorio error={campos.usuario} value={identificador}
+              onChangeText={actualizar('usuario', cambiarIdentificador)} editable={!ocupado} autoCorrect={false} />}
             <Boton secundario texto="Enviar PIN por correo" onPress={() => enviar('pin')}
               ocupado={ocupado === 'pin'} deshabilitado={Boolean(ocupado)} />
           </Tarjeta>
           <Tarjeta>
-            <Campo etiqueta="PIN de seis dígitos" value={pin} onChangeText={cambiarPin}
-              keyboardType="number-pad" maxLength={6} editable={!ocupado} secureTextEntry />
-            <Campo etiqueta="Nueva contraseña" value={clave} onChangeText={cambiarClave}
+            <Text accessibilityRole="header" style={texto.subtitulo}>Elegir contraseña</Text>
+            <Campo etiqueta="PIN de seis dígitos" obligatorio error={campos.pin} value={pin}
+              onChangeText={actualizar('pin', cambiarPin)}
+              keyboardType="number-pad" editable={!ocupado} secureTextEntry />
+            <Campo etiqueta="Nueva contraseña" obligatorio error={campos.nuevaContrasena} ayuda="Mínimo ocho caracteres"
+              value={clave} onChangeText={actualizar('nuevaContrasena', cambiarClave)}
               secureTextEntry editable={!ocupado} autoComplete="new-password" />
-            <Campo etiqueta="Confirmar contraseña" value={confirmacion} onChangeText={cambiarConfirmacion}
+            <Campo etiqueta="Confirmar contraseña" obligatorio error={campos.confirmacion} value={confirmacion}
+              onChangeText={actualizar('confirmacion', cambiarConfirmacion)}
               secureTextEntry editable={!ocupado} autoComplete="new-password" />
             <Boton texto="Guardar contraseña" onPress={() => enviar('clave')}
               ocupado={ocupado === 'clave'} deshabilitado={Boolean(ocupado)} />

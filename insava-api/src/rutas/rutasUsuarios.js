@@ -4,7 +4,7 @@
 const express = require('express');
 const { body } = require('express-validator');
 const controladorUsuarios = require('../controladores/controladorUsuarios');
-const { idPositivo, cuerpoNoVacio, validarSolicitud } = require('../configuraciones/validarSolicitud');
+const { idPositivo, cuerpoNoVacio, validarSolicitud, nombreValido, identidadValida, correoGmail, contrasenaValida } = require('../configuraciones/validarSolicitud');
 
 const {
     validarAutenticacion,
@@ -13,17 +13,24 @@ const {
 
 const router = express.Router();
 const camposUsuario = (crear) => [
-    body('NumeroIdentidad')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 15 }),
+    body('NumeroIdentidad')[crear ? 'exists' : 'optional']().custom(identidadValida)
+        .withMessage('Escribe los 13 dígitos de la identidad hondureña, sin espacios ni guiones.'),
     body('NombreUsuario')[crear ? 'exists' : 'optional']().isString().trim()
-        .matches(/^[A-Za-z][A-Za-z0-9._-]{2,49}$/),
-    body('PrimerNombre')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 50 }),
-    body('PrimerApellido')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 50 }),
-    body('SegundoNombre').optional({ values: 'null' }).isString().isLength({ max: 50 }),
-    body('SegundoApellido').optional({ values: 'null' }).isString().isLength({ max: 50 }),
-    body('Correo').optional({ values: 'null' }).if((valor) => valor !== '')
-        .isEmail().isLength({ max: 150 }),
-    body('contrasena')[crear ? 'exists' : 'optional']().isString().isLength({ min: 8 }),
-    body('IDRol')[crear ? 'exists' : 'optional']().isInt({ min: 1, max: Number.MAX_SAFE_INTEGER })
+        .matches(/^[A-Za-z][A-Za-z0-9._-]{2,49}$/).withMessage('Usa de 3 a 50 caracteres y empieza con una letra.'),
+    body('PrimerNombre')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 50 })
+        .bail().custom(nombreValido).withMessage('Escribe un nombre sin números.'),
+    body('PrimerApellido')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 50 })
+        .bail().custom(nombreValido).withMessage('Escribe un apellido sin números.'),
+    body('SegundoNombre').optional({ values: 'null' }).isString().trim().isLength({ max: 50 })
+        .bail().custom(valor => !valor || nombreValido(valor)).withMessage('Escribe un nombre sin números.'),
+    body('SegundoApellido').optional({ values: 'null' }).isString().trim().isLength({ max: 50 })
+        .bail().custom(valor => !valor || nombreValido(valor)).withMessage('Escribe un apellido sin números.'),
+    correoGmail(crear),
+    body('contrasena')[crear ? 'exists' : 'optional']().custom(contrasenaValida)
+        .withMessage('Usa al menos ocho caracteres sin contar los espacios de los extremos.'),
+    body('IDRol')[crear ? 'exists' : 'optional']().isInt({ min: 1, max: Number.MAX_SAFE_INTEGER }).withMessage('Selecciona un rol válido.')
+        .bail().custom(valor => typeof valor === 'number' || typeof valor === 'string')
+        .withMessage('Selecciona un rol válido.')
 ];
 
 // Proteger todas las rutas: solamente Administradores.
@@ -224,7 +231,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorUsuarios.eliminar
  *           readOnly: true
  *         NumeroIdentidad:
  *           type: string
- *           maxLength: 15
+ *           description: Para cambios, DNI hondureño de 13 dígitos sin separadores
  *         NombreUsuario:
  *           type: string
  *           maxLength: 50
@@ -247,7 +254,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorUsuarios.eliminar
  *           format: email
  *           maxLength: 150
  *           nullable: true
- *           description: Si se indica, esta direccion recibe el aviso de cuenta creada y los PIN de recuperacion.
+ *           description: Cuando se cambia, debe ser una dirección @gmail.com. Los registros anteriores pueden tener otro valor.
  *         IDRol:
  *           type: integer
  *         Rol:
@@ -267,7 +274,8 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorUsuarios.eliminar
  *       properties:
  *         NumeroIdentidad:
  *           type: string
- *           maxLength: 15
+ *           pattern: '^[0-9]{13}$'
+ *           description: DNI hondureño sin separadores
  *         NombreUsuario:
  *           type: string
  *           minLength: 3
@@ -291,8 +299,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorUsuarios.eliminar
  *           type: string
  *           format: email
  *           maxLength: 150
- *           nullable: true
- *           description: Si se indica, esta direccion recibe el aviso de cuenta creada y los PIN de recuperacion.
+ *           description: Dirección @gmail.com que recibe el aviso de alta y los PIN de recuperación.
  *         contrasena:
  *           type: string
  *           format: password
@@ -306,6 +313,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorUsuarios.eliminar
  *         - NombreUsuario
  *         - PrimerNombre
  *         - PrimerApellido
+ *         - Correo
  *         - contrasena
  *         - IDRol
  */

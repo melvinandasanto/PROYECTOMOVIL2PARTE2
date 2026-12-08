@@ -3,6 +3,7 @@ const Cliente = require('../modelos/cliente');
 const MaquilaSemilla = require('../modelos/maquilaSemilla');
 const Producto = require('../modelos/producto');
 const TipoOrigenSemilla = require('../modelos/tipoOrigenSemilla');
+const { responderCampo } = require('../configuraciones/validarSolicitud');
 const TipoTransaccion = require('../modelos/tipoTransaccion');
 const Transaccion = require('../modelos/transaccion');
 
@@ -44,7 +45,7 @@ const crearMaquila = async (req, res, next) => {
 
         if (FechaEntrega < FechaInicio) {
             await transaction.rollback();
-            return res.status(400).json({ mensaje: 'La fecha de entrega no puede ser anterior a la fecha de inicio' });
+            return responderCampo(res, 'FechaEntrega', 'La fecha de entrega no puede ser anterior a la de inicio.');
         }
         if (!Number.isFinite(cantidad) || cantidad <= 0 || !Number.isFinite(precio) || precio < 0) {
             await transaction.rollback();
@@ -58,16 +59,16 @@ const crearMaquila = async (req, res, next) => {
         const cliente = await Cliente.findOne({ where: { IDCliente, Activo: true }, transaction });
         if (!cliente) {
             await transaction.rollback();
-            return res.status(404).json({ mensaje: 'Cliente activo no encontrado' });
+            return responderCampo(res, 'IDCliente', 'Selecciona un cliente activo.', 404);
         }
         const origen = await TipoOrigenSemilla.findOne({ where: { IDTipoOrigen, Activo: true }, transaction });
         if (!origen) {
             await transaction.rollback();
-            return res.status(404).json({ mensaje: 'Origen de semilla activo no encontrado' });
+            return responderCampo(res, 'IDTipoOrigen', 'Selecciona un origen de semilla activo.', 404);
         }
         if (!['Stock', 'Cliente'].includes(origen.NombreOrigen)) {
             await transaction.rollback();
-            return res.status(400).json({ mensaje: 'El origen de semilla seleccionado no está habilitado para registrar maquilas' });
+            return responderCampo(res, 'IDTipoOrigen', 'Selecciona Stock o Cliente como origen de la semilla.');
         }
         const tipoTransaccion = await TipoTransaccion.findOne({
             where: { NombreTipo: 'Maquila', Activo: true }, transaction
@@ -83,12 +84,12 @@ const crearMaquila = async (req, res, next) => {
             producto = await Producto.findOne({ where: { IDProducto, Activo: true }, transaction });
             if (!producto) {
                 await transaction.rollback();
-                return res.status(404).json({ mensaje: 'Producto activo no encontrado' });
+                return responderCampo(res, 'IDProducto', 'Selecciona un producto activo.', 404);
             }
         }
         if (!origenCliente && !producto) {
             await transaction.rollback();
-            return res.status(400).json({ mensaje: 'Selecciona el producto cuando el origen de la semilla es Stock' });
+            return responderCampo(res, 'IDProducto', 'Selecciona el producto cuando la semilla proviene de stock.');
         }
 
         const total = Number((cantidad * precio).toFixed(2));
@@ -137,7 +138,7 @@ const actualizarEstadoMaquila = async (req, res, next) => {
         }
         if (!transiciones[maquila.EstadoMaquila]?.includes(req.body.EstadoMaquila)) {
             await transaction.rollback();
-            return res.status(409).json({ mensaje: 'El cambio de estado no está permitido desde el estado actual' });
+            return responderCampo(res, 'EstadoMaquila', 'El cambio no está permitido desde el estado actual. Vuelve a abrir el registro.', 409);
         }
 
         const tipo = await TipoTransaccion.findOne({ where: { NombreTipo: 'Maquila' }, transaction });

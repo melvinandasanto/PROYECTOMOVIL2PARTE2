@@ -3,12 +3,13 @@
 const { Router } = require('express');
 const { body } = require('express-validator');
 const controladorProveedores = require('../controladores/controladorProveedores');
-const { idPositivo, cuerpoNoVacio, filtrosListado, validarSolicitud } = require('../configuraciones/validarSolicitud');
+const { idPositivo, cuerpoNoVacio, filtrosListado, validarSolicitud, telefonoValido } = require('../configuraciones/validarSolicitud');
 
 const router = Router();
 const validarCampos = (crear) => [
     body('NombreProveedor')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 100 }),
-    body('TelefonoProveedor')[crear ? 'exists' : 'optional']().isString().trim().notEmpty().isLength({ max: 50 }),
+    body('TelefonoProveedor')[crear ? 'exists' : 'optional']().custom(telefonoValido)
+        .withMessage('Escribe un teléfono de 8 dígitos, sin espacios ni guiones.'),
     body('Activo').optional().custom(valor => typeof valor === 'boolean').withMessage('Activo debe ser true o false sin comillas')
 ];
 
@@ -208,7 +209,7 @@ router.delete('/:id', idPositivo, validarSolicitud, controladorProveedores.elimi
  *           maxLength: 100
  *         TelefonoProveedor:
  *           type: string
- *           maxLength: 50
+ *           description: Para altas y cambios, teléfono de 8 dígitos sin separadores
  *         Activo:
  *           type: boolean
  *           default: true

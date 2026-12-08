@@ -2,6 +2,7 @@ import React from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Pie from './Pie';
+import { paleta } from '../Controles';
 
 export default function Pagina({ children, lista }) {
   return (
@@ -24,7 +25,7 @@ export default function Pagina({ children, lista }) {
 }
 
 const styles = StyleSheet.create({
-  base: { flex: 1, backgroundColor: '#F2F6F0' },
+  base: { flex: 1, backgroundColor: paleta.fondo },
   scroll: { flexGrow: 1, justifyContent: 'space-between' },
-  contenido: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 18, gap: 12 },
+  contenido: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 18, gap: 14 },
 });

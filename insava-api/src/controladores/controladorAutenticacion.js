@@ -1,4 +1,3 @@
-const { validationResult } = require('express-validator');
 const argon2 = require('argon2');
 const moment = require('moment');
 const { randomInt } = require('crypto');
@@ -10,21 +9,22 @@ const BitacoraAcceso = require('../modelos/bitacoraAcceso');
 const { getToken, hashToken } = require('../configuraciones/passport');
 const { obtenerTokenDeRequest } = require('../utilerias/autenticacion');
 const { enviarCorreo } = require('../configuraciones/correo');
+const { erroresDeSolicitud, responderCampo } = require('../configuraciones/validarSolicitud');
 
-const buscarUsuario = (identificador, opciones = {}) => Usuario.findOne({
-    where: identificador.includes('@')
-        ? { Correo: identificador.trim().toLowerCase() }
-        : /^\d+$/.test(identificador)
-            ? { NumeroIdentidad: identificador }
-            : { NombreUsuario: identificador },
-    include: [{ model: Rol }],
-    ...opciones
-});
+const buscarUsuario = async (identificador, opciones = {}) => {
+    const buscar = (where) => Usuario.findOne({ where, include: [{ model: Rol }], ...opciones });
+    if (identificador.includes('@')) return buscar({ Correo: identificador.trim().toLowerCase() });
+    if (!/^\d+$/.test(identificador)) {
+        const porNombre = await buscar({ NombreUsuario: identificador });
+        if (porNombre) return porNombre;
+    }
+    return buscar({ NumeroIdentidad: identificador });
+};
 
 const validarEntrada = (req, res) => {
-    const errores = validationResult(req);
-    if (!errores.isEmpty()) {
-        res.status(400).json({ errores: errores.array() });
+    const errores = erroresDeSolicitud(req);
+    if (errores.length) {
+        res.status(400).json({ errores });
         return false;
     }
     return true;
@@ -206,7 +206,7 @@ const actualizarContrasenaConPin = async (req, res, usuarioAutenticado) => {
             return { correo: usuario.Correo, nombre: usuario.PrimerNombre };
         });
 
-        if (!resultado) return res.status(400).json({ error: 'PIN inválido o vencido' });
+        if (!resultado) return responderCampo(res, 'pin', 'PIN incorrecto o vencido. Solicita otro si ya expiró.');
         if (resultado.correo) {
             try {
                 await enviarCorreo(resultado.correo, 'Contraseña actualizada - INSAVA',
